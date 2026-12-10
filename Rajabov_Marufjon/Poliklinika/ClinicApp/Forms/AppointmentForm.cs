@@ -1,22 +1,18 @@
-using Poliklinika.Core.Models;
-using Poliklinika.Core.Services;
-
 namespace ClinicApp;
 
-/// <summary>Диалог записи пациента на приём.</summary>
+/// <summary>Окно записи пациента на приём.</summary>
 public partial class AppointmentForm : Form
 {
-    private readonly IClinicService _service;
+    private readonly ClinicService _clinic;
     private readonly List<int> _freeSlots = new();
 
-    public AppointmentForm(IClinicService service)
+    public AppointmentForm(ClinicService clinic)
     {
-        _service = service;
+        _clinic = clinic;
         InitializeComponent();
 
-        // ComboBox сам вызывает ToString(), а он возвращает GetDisplayInfo().
-        cmbPatient.DataSource = _service.Patients.ToList();
-        cmbDoctor.DataSource = _service.Doctors.ToList();
+        cmbPatient.DataSource = _clinic.Patients.ToList();
+        cmbDoctor.DataSource = _clinic.Doctors;
 
         dtpDate.MinDate = DateTime.Today;
         dtpDate.Value = DateTime.Today.AddDays(1);   // обычно записывают на завтра
@@ -37,18 +33,24 @@ public partial class AppointmentForm : Form
         }
 
         DateOnly date = DateOnly.FromDateTime(dtpDate.Value);
-        foreach (int hour in _service.GetFreeSlots(doctor.Id, date))
+        foreach (int hour in _clinic.GetFreeSlots(doctor.Id, date))
         {
             _freeSlots.Add(hour);
             lstSlots.Items.Add(hour + ":00");
         }
 
-        lblPrice.Text = "Цена приёма: " + doctor.CalculateVisitPrice().ToString("0") + " руб.";
+        lblPrice.Text = "Цена приёма: " + doctor.VisitPrice.ToString("0") + " руб.";
     }
 
-    private void cmbDoctor_SelectedIndexChanged(object sender, EventArgs e) => RefreshSlots();
+    private void cmbDoctor_SelectedIndexChanged(object sender, EventArgs e)
+    {
+        RefreshSlots();
+    }
 
-    private void dtpDate_ValueChanged(object sender, EventArgs e) => RefreshSlots();
+    private void dtpDate_ValueChanged(object sender, EventArgs e)
+    {
+        RefreshSlots();
+    }
 
     private void btnOk_Click(object sender, EventArgs e)
     {
@@ -68,7 +70,7 @@ public partial class AppointmentForm : Form
         {
             int hour = _freeSlots[lstSlots.SelectedIndex];
             DateOnly date = DateOnly.FromDateTime(dtpDate.Value);
-            Appointment appointment = _service.Book(patient.Id, doctor.Id, date, hour);
+            Appointment appointment = _clinic.Book(patient.Id, doctor.Id, date, hour);
 
             MessageBox.Show(
                 $"Запись оформлена. Номер: {appointment.Id}.",

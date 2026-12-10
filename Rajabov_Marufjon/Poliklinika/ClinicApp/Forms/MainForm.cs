@@ -1,16 +1,13 @@
-using Poliklinika.Core.Models;
-using Poliklinika.Core.Services;
-
 namespace ClinicApp;
 
 /// <summary>Главное окно: вкладки с врачами, пациентами и записями.</summary>
 public partial class MainForm : Form
 {
-    private readonly IClinicService _service;
+    private readonly ClinicService _clinic;
 
-    public MainForm(IClinicService service)
+    public MainForm(ClinicService clinic)
     {
-        _service = service;
+        _clinic = clinic;
         InitializeComponent();
     }
 
@@ -26,30 +23,30 @@ public partial class MainForm : Form
         RefreshPatients();
         RefreshAppointments();
 
-        int activeAppointments = _service.Appointments.Count(item => item.IsActive);
+        int activeAppointments = _clinic.Appointments.Count(item => item.IsActive);
         lblStatus.Text =
-            $"Пациентов: {_service.Patients.Count}   Врачей: {_service.Doctors.Count}   Активных записей: {activeAppointments}";
+            $"Пациентов: {_clinic.Patients.Count}   Врачей: {_clinic.Doctors.Count}   Активных записей: {activeAppointments}";
     }
 
     private void RefreshDoctors()
     {
-        // Полиморфизм: цена и длительность приёма берутся у конкретного врача.
-        dgvDoctors.DataSource = _service.Doctors
+        // Полиморфизм: цена и длительность берутся у конкретного врача.
+        dgvDoctors.DataSource = _clinic.Doctors
             .Select(doctor => new
             {
                 Номер = doctor.Id,
                 ФИО = doctor.FullName,
                 Специальность = doctor.Specialty,
                 Кабинет = doctor.Cabinet,
-                Цена = doctor.CalculateVisitPrice(),
-                Приём = doctor.VisitDurationMinutes + " мин"
+                Цена = doctor.VisitPrice,
+                Приём = doctor.VisitMinutes + " мин"
             })
             .ToList();
     }
 
     private void RefreshPatients()
     {
-        dgvPatients.DataSource = _service.SearchPatients(txtSearch.Text)
+        dgvPatients.DataSource = _clinic.SearchPatients(txtSearch.Text)
             .Select(patient => new
             {
                 Номер = patient.Id,
@@ -63,7 +60,7 @@ public partial class MainForm : Form
 
     private void RefreshAppointments()
     {
-        IEnumerable<Appointment> appointments = _service.Appointments;
+        IEnumerable<Appointment> appointments = _clinic.Appointments;
         if (chkOnlyActive.Checked)
         {
             appointments = appointments.Where(item => item.IsActive);
@@ -77,15 +74,16 @@ public partial class MainForm : Form
                 Номер = item.Id,
                 Дата = item.Date.ToString("dd.MM.yyyy"),
                 Время = item.Hour + ":00",
-                Пациент = _service.FindPatient(item.PatientId)?.FullName ?? "—",
-                Врач = _service.FindDoctor(item.DoctorId)?.FullName ?? "—",
-                Кабинет = _service.FindDoctor(item.DoctorId)?.Cabinet,
+                Пациент = _clinic.FindPatient(item.PatientId)?.FullName ?? "—",
+                Врач = _clinic.FindDoctor(item.DoctorId)?.FullName ?? "—",
+                Кабинет = _clinic.FindDoctor(item.DoctorId)?.Cabinet,
                 Цена = item.Price,
                 Статус = item.IsCancelled ? "отменена" : "активна"
             })
             .ToList();
     }
 
+    /// <summary>Номер выбранной строки (первая колонка таблицы).</summary>
     private static int GetSelectedId(DataGridView grid)
     {
         if (grid.CurrentRow == null)
@@ -96,37 +94,53 @@ public partial class MainForm : Form
         return Convert.ToInt32(grid.CurrentRow.Cells[0].Value);
     }
 
-    private void ShowInfo(string text) =>
+    private void ShowMessage(string text)
+    {
         MessageBox.Show(text, "Поликлиника", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
 
-    private void ShowWarning(string text) =>
+    private void ShowError(string text)
+    {
         MessageBox.Show(text, "Проверьте данные", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
 
-    private bool Confirm(string question) =>
-        MessageBox.Show(question, "Подтверждение", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+    private bool Confirm(string question)
+    {
+        return MessageBox.Show(question, "Подтверждение", MessageBoxButtons.YesNo, MessageBoxIcon.Question)
+            == DialogResult.Yes;
+    }
 
-    private void txtSearch_TextChanged(object sender, EventArgs e) => RefreshPatients();
+    private void txtSearch_TextChanged(object sender, EventArgs e)
+    {
+        RefreshPatients();
+    }
 
-    private void chkOnlyActive_CheckedChanged(object sender, EventArgs e) => RefreshAppointments();
+    private void chkOnlyActive_CheckedChanged(object sender, EventArgs e)
+    {
+        RefreshAppointments();
+    }
 
     private void miSave_Click(object sender, EventArgs e)
     {
-        _service.Save();
-        ShowInfo("Данные сохранены.");
+        _clinic.Save();
+        ShowMessage("Данные сохранены.");
     }
 
-    private void miExit_Click(object sender, EventArgs e) => Close();
+    private void miExit_Click(object sender, EventArgs e)
+    {
+        Close();
+    }
 
     private void miAbout_Click(object sender, EventArgs e)
     {
         MessageBox.Show(
             "Поликлиника — учебный проект на C# (Windows Forms).\n\n" +
-            "Показаны четыре принципа ООП:\n" +
-            "• инкапсуляция — свойства сами проверяют данные;\n" +
-            "• наследование — Person -> Patient / Doctor;\n" +
-            "• полиморфизм — цена и вывод зависят от специальности;\n" +
-            "• абстракция — интерфейсы и абстрактные классы.\n\n" +
-            "Данные хранятся в JSON-файле.",
+            "ООП:\n" +
+            "инкапсуляция — свойства сами проверяют данные;\n" +
+            "наследование — Person -> Patient / Doctor;\n" +
+            "полиморфизм — у каждого врача своя цена;\n" +
+            "абстракция — Person нельзя создать напрямую.\n\n" +
+            "Данные хранятся в файле clinic-data.json",
             "О программе",
             MessageBoxButtons.OK,
             MessageBoxIcon.Information);
@@ -134,7 +148,7 @@ public partial class MainForm : Form
 
     private void btnAddPatient_Click(object sender, EventArgs e)
     {
-        using PatientEditForm form = new PatientEditForm(_service, null);
+        using PatientForm form = new PatientForm(_clinic, null);
         if (form.ShowDialog(this) == DialogResult.OK)
         {
             RefreshAll();
@@ -146,11 +160,11 @@ public partial class MainForm : Form
         int patientId = GetSelectedId(dgvPatients);
         if (patientId == 0)
         {
-            ShowInfo("Выберите пациента в таблице.");
+            ShowMessage("Выберите пациента в таблице.");
             return;
         }
 
-        using PatientEditForm form = new PatientEditForm(_service, _service.FindPatient(patientId));
+        using PatientForm form = new PatientForm(_clinic, _clinic.FindPatient(patientId));
         if (form.ShowDialog(this) == DialogResult.OK)
         {
             RefreshAll();
@@ -162,7 +176,7 @@ public partial class MainForm : Form
         int patientId = GetSelectedId(dgvPatients);
         if (patientId == 0)
         {
-            ShowInfo("Выберите пациента в таблице.");
+            ShowMessage("Выберите пациента в таблице.");
             return;
         }
 
@@ -173,80 +187,24 @@ public partial class MainForm : Form
 
         try
         {
-            _service.RemovePatient(patientId);
+            _clinic.RemovePatient(patientId);
             RefreshAll();
         }
         catch (ArgumentException exception)
         {
-            ShowWarning(exception.Message);
-        }
-    }
-
-    private void btnAddDoctor_Click(object sender, EventArgs e)
-    {
-        using DoctorEditForm form = new DoctorEditForm(_service, null);
-        if (form.ShowDialog(this) == DialogResult.OK)
-        {
-            RefreshAll();
-        }
-    }
-
-    private void btnEditDoctor_Click(object sender, EventArgs e)
-    {
-        int doctorId = GetSelectedId(dgvDoctors);
-        if (doctorId == 0)
-        {
-            ShowInfo("Выберите врача в таблице.");
-            return;
-        }
-
-        using DoctorEditForm form = new DoctorEditForm(_service, _service.FindDoctor(doctorId));
-        if (form.ShowDialog(this) == DialogResult.OK)
-        {
-            RefreshAll();
-        }
-    }
-
-    private void btnRemoveDoctor_Click(object sender, EventArgs e)
-    {
-        int doctorId = GetSelectedId(dgvDoctors);
-        if (doctorId == 0)
-        {
-            ShowInfo("Выберите врача в таблице.");
-            return;
-        }
-
-        if (!Confirm("Удалить выбранного врача?"))
-        {
-            return;
-        }
-
-        try
-        {
-            _service.RemoveDoctor(doctorId);
-            RefreshAll();
-        }
-        catch (ArgumentException exception)
-        {
-            ShowWarning(exception.Message);
+            ShowError(exception.Message);
         }
     }
 
     private void btnBook_Click(object sender, EventArgs e)
     {
-        if (_service.Patients.Count == 0)
+        if (_clinic.Patients.Count == 0)
         {
-            ShowInfo("Сначала добавьте пациента.");
+            ShowMessage("Сначала добавьте пациента.");
             return;
         }
 
-        if (_service.Doctors.Count == 0)
-        {
-            ShowInfo("Сначала добавьте врача.");
-            return;
-        }
-
-        using AppointmentForm form = new AppointmentForm(_service);
+        using AppointmentForm form = new AppointmentForm(_clinic);
         if (form.ShowDialog(this) == DialogResult.OK)
         {
             RefreshAll();
@@ -258,7 +216,7 @@ public partial class MainForm : Form
         int appointmentId = GetSelectedId(dgvAppointments);
         if (appointmentId == 0)
         {
-            ShowInfo("Выберите запись в таблице.");
+            ShowMessage("Выберите запись в таблице.");
             return;
         }
 
@@ -269,12 +227,12 @@ public partial class MainForm : Form
 
         try
         {
-            _service.Cancel(appointmentId);
+            _clinic.Cancel(appointmentId);
             RefreshAll();
         }
         catch (ArgumentException exception)
         {
-            ShowWarning(exception.Message);
+            ShowError(exception.Message);
         }
     }
 }

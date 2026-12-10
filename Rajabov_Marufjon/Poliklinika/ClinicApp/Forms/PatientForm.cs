@@ -1,17 +1,14 @@
-using Poliklinika.Core.Models;
-using Poliklinika.Core.Services;
-
 namespace ClinicApp;
 
-/// <summary>Диалог добавления и изменения пациента.</summary>
-public partial class PatientEditForm : Form
+/// <summary>Окно добавления и изменения пациента.</summary>
+public partial class PatientForm : Form
 {
-    private readonly IClinicService _service;
+    private readonly ClinicService _clinic;
     private readonly Patient? _patient;
 
-    public PatientEditForm(IClinicService service, Patient? patient)
+    public PatientForm(ClinicService clinic, Patient? patient)
     {
-        _service = service;
+        _clinic = clinic;
         _patient = patient;
         InitializeComponent();
 
@@ -39,11 +36,11 @@ public partial class PatientEditForm : Form
 
             if (_patient == null)
             {
-                _service.RegisterPatient(txtFullName.Text, txtPhone.Text, birthDate);
+                _clinic.AddPatient(txtFullName.Text, txtPhone.Text, birthDate);
             }
             else
             {
-                _service.UpdatePatient(_patient.Id, txtFullName.Text, txtPhone.Text, birthDate);
+                _clinic.UpdatePatient(_patient.Id, txtFullName.Text, txtPhone.Text, birthDate);
             }
 
             DialogResult = DialogResult.OK;

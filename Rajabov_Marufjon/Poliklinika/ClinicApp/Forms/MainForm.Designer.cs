@@ -3,10 +3,8 @@ namespace ClinicApp;
 
 partial class MainForm
 {
-    /// <summary>Required designer variable.</summary>
     private System.ComponentModel.IContainer components = null;
 
-    /// <summary>Clean up any resources being used.</summary>
     protected override void Dispose(bool disposing)
     {
         if (disposing && (components != null))
@@ -19,10 +17,6 @@ partial class MainForm
 
     #region Windows Form Designer generated code
 
-    /// <summary>
-    /// Required method for Designer support - do not modify
-    /// the contents of this method with the code editor.
-    /// </summary>
     private void InitializeComponent()
     {
         menuStripMain = new MenuStrip();
@@ -37,10 +31,6 @@ partial class MainForm
         tabMain = new TabControl();
         tabDoctors = new TabPage();
         dgvDoctors = new DataGridView();
-        panelDoctorsBottom = new Panel();
-        btnAddDoctor = new Button();
-        btnEditDoctor = new Button();
-        btnRemoveDoctor = new Button();
         tabPatients = new TabPage();
         dgvPatients = new DataGridView();
         panelPatientsTop = new Panel();
@@ -62,7 +52,6 @@ partial class MainForm
         tabMain.SuspendLayout();
         tabDoctors.SuspendLayout();
         ((System.ComponentModel.ISupportInitialize)dgvDoctors).BeginInit();
-        panelDoctorsBottom.SuspendLayout();
         tabPatients.SuspendLayout();
         ((System.ComponentModel.ISupportInitialize)dgvPatients).BeginInit();
         panelPatientsTop.SuspendLayout();
@@ -78,7 +67,7 @@ partial class MainForm
         menuStripMain.Items.AddRange(new ToolStripItem[] { miFile, miHelp });
         menuStripMain.Location = new Point(0, 0);
         menuStripMain.Name = "menuStripMain";
-        menuStripMain.Size = new Size(1000, 24);
+        menuStripMain.Size = new Size(940, 24);
         menuStripMain.TabIndex = 0;
         // 
         // miFile
@@ -125,9 +114,9 @@ partial class MainForm
         // statusStripMain
         // 
         statusStripMain.Items.AddRange(new ToolStripItem[] { lblStatus });
-        statusStripMain.Location = new Point(0, 558);
+        statusStripMain.Location = new Point(0, 518);
         statusStripMain.Name = "statusStripMain";
-        statusStripMain.Size = new Size(1000, 22);
+        statusStripMain.Size = new Size(940, 22);
         statusStripMain.TabIndex = 2;
         // 
         // lblStatus
@@ -145,17 +134,16 @@ partial class MainForm
         tabMain.Location = new Point(0, 24);
         tabMain.Name = "tabMain";
         tabMain.SelectedIndex = 0;
-        tabMain.Size = new Size(1000, 534);
+        tabMain.Size = new Size(940, 494);
         tabMain.TabIndex = 1;
         // 
         // tabDoctors
         // 
         tabDoctors.Controls.Add(dgvDoctors);
-        tabDoctors.Controls.Add(panelDoctorsBottom);
         tabDoctors.Location = new Point(4, 24);
         tabDoctors.Name = "tabDoctors";
         tabDoctors.Padding = new Padding(3);
-        tabDoctors.Size = new Size(992, 506);
+        tabDoctors.Size = new Size(932, 466);
         tabDoctors.TabIndex = 0;
         tabDoctors.Text = "Врачи";
         tabDoctors.UseVisualStyleBackColor = true;
@@ -174,49 +162,8 @@ partial class MainForm
         dgvDoctors.ReadOnly = true;
         dgvDoctors.RowHeadersVisible = false;
         dgvDoctors.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-        dgvDoctors.Size = new Size(986, 452);
+        dgvDoctors.Size = new Size(926, 460);
         dgvDoctors.TabIndex = 0;
-        // 
-        // panelDoctorsBottom
-        // 
-        panelDoctorsBottom.Controls.Add(btnAddDoctor);
-        panelDoctorsBottom.Controls.Add(btnEditDoctor);
-        panelDoctorsBottom.Controls.Add(btnRemoveDoctor);
-        panelDoctorsBottom.Dock = DockStyle.Bottom;
-        panelDoctorsBottom.Location = new Point(3, 455);
-        panelDoctorsBottom.Name = "panelDoctorsBottom";
-        panelDoctorsBottom.Size = new Size(986, 48);
-        panelDoctorsBottom.TabIndex = 1;
-        // 
-        // btnAddDoctor
-        // 
-        btnAddDoctor.Location = new Point(10, 9);
-        btnAddDoctor.Name = "btnAddDoctor";
-        btnAddDoctor.Size = new Size(150, 30);
-        btnAddDoctor.TabIndex = 0;
-        btnAddDoctor.Text = "Добавить врача";
-        btnAddDoctor.UseVisualStyleBackColor = true;
-        btnAddDoctor.Click += btnAddDoctor_Click;
-        // 
-        // btnEditDoctor
-        // 
-        btnEditDoctor.Location = new Point(170, 9);
-        btnEditDoctor.Name = "btnEditDoctor";
-        btnEditDoctor.Size = new Size(150, 30);
-        btnEditDoctor.TabIndex = 1;
-        btnEditDoctor.Text = "Изменить врача";
-        btnEditDoctor.UseVisualStyleBackColor = true;
-        btnEditDoctor.Click += btnEditDoctor_Click;
-        // 
-        // btnRemoveDoctor
-        // 
-        btnRemoveDoctor.Location = new Point(330, 9);
-        btnRemoveDoctor.Name = "btnRemoveDoctor";
-        btnRemoveDoctor.Size = new Size(150, 30);
-        btnRemoveDoctor.TabIndex = 2;
-        btnRemoveDoctor.Text = "Удалить врача";
-        btnRemoveDoctor.UseVisualStyleBackColor = true;
-        btnRemoveDoctor.Click += btnRemoveDoctor_Click;
         // 
         // tabPatients
         // 
@@ -226,7 +173,7 @@ partial class MainForm
         tabPatients.Location = new Point(4, 24);
         tabPatients.Name = "tabPatients";
         tabPatients.Padding = new Padding(3);
-        tabPatients.Size = new Size(992, 506);
+        tabPatients.Size = new Size(932, 466);
         tabPatients.TabIndex = 1;
         tabPatients.Text = "Пациенты";
         tabPatients.UseVisualStyleBackColor = true;
@@ -245,7 +192,7 @@ partial class MainForm
         dgvPatients.ReadOnly = true;
         dgvPatients.RowHeadersVisible = false;
         dgvPatients.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-        dgvPatients.Size = new Size(986, 408);
+        dgvPatients.Size = new Size(926, 368);
         dgvPatients.TabIndex = 1;
         // 
         // panelPatientsTop
@@ -255,7 +202,7 @@ partial class MainForm
         panelPatientsTop.Dock = DockStyle.Top;
         panelPatientsTop.Location = new Point(3, 3);
         panelPatientsTop.Name = "panelPatientsTop";
-        panelPatientsTop.Size = new Size(986, 44);
+        panelPatientsTop.Size = new Size(926, 44);
         panelPatientsTop.TabIndex = 0;
         // 
         // lblSearch
@@ -282,9 +229,9 @@ partial class MainForm
         panelPatientsBottom.Controls.Add(btnEditPatient);
         panelPatientsBottom.Controls.Add(btnRemovePatient);
         panelPatientsBottom.Dock = DockStyle.Bottom;
-        panelPatientsBottom.Location = new Point(3, 455);
+        panelPatientsBottom.Location = new Point(3, 415);
         panelPatientsBottom.Name = "panelPatientsBottom";
-        panelPatientsBottom.Size = new Size(986, 48);
+        panelPatientsBottom.Size = new Size(926, 48);
         panelPatientsBottom.TabIndex = 2;
         // 
         // btnAddPatient
@@ -325,7 +272,7 @@ partial class MainForm
         tabAppointments.Location = new Point(4, 24);
         tabAppointments.Name = "tabAppointments";
         tabAppointments.Padding = new Padding(3);
-        tabAppointments.Size = new Size(992, 506);
+        tabAppointments.Size = new Size(932, 466);
         tabAppointments.TabIndex = 2;
         tabAppointments.Text = "Записи";
         tabAppointments.UseVisualStyleBackColor = true;
@@ -344,7 +291,7 @@ partial class MainForm
         dgvAppointments.ReadOnly = true;
         dgvAppointments.RowHeadersVisible = false;
         dgvAppointments.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-        dgvAppointments.Size = new Size(986, 408);
+        dgvAppointments.Size = new Size(926, 368);
         dgvAppointments.TabIndex = 1;
         // 
         // panelAppointmentsTop
@@ -353,7 +300,7 @@ partial class MainForm
         panelAppointmentsTop.Dock = DockStyle.Top;
         panelAppointmentsTop.Location = new Point(3, 3);
         panelAppointmentsTop.Name = "panelAppointmentsTop";
-        panelAppointmentsTop.Size = new Size(986, 44);
+        panelAppointmentsTop.Size = new Size(926, 44);
         panelAppointmentsTop.TabIndex = 0;
         // 
         // chkOnlyActive
@@ -372,9 +319,9 @@ partial class MainForm
         panelAppointmentsBottom.Controls.Add(btnBook);
         panelAppointmentsBottom.Controls.Add(btnCancelAppointment);
         panelAppointmentsBottom.Dock = DockStyle.Bottom;
-        panelAppointmentsBottom.Location = new Point(3, 455);
+        panelAppointmentsBottom.Location = new Point(3, 415);
         panelAppointmentsBottom.Name = "panelAppointmentsBottom";
-        panelAppointmentsBottom.Size = new Size(986, 48);
+        panelAppointmentsBottom.Size = new Size(926, 48);
         panelAppointmentsBottom.TabIndex = 2;
         // 
         // btnBook
@@ -418,7 +365,6 @@ partial class MainForm
         tabMain.ResumeLayout(false);
         tabDoctors.ResumeLayout(false);
         ((System.ComponentModel.ISupportInitialize)dgvDoctors).EndInit();
-        panelDoctorsBottom.ResumeLayout(false);
         tabPatients.ResumeLayout(false);
         ((System.ComponentModel.ISupportInitialize)dgvPatients).EndInit();
         panelPatientsTop.ResumeLayout(false);
@@ -447,10 +393,6 @@ partial class MainForm
     private TabControl tabMain;
     private TabPage tabDoctors;
     private DataGridView dgvDoctors;
-    private Panel panelDoctorsBottom;
-    private Button btnAddDoctor;
-    private Button btnEditDoctor;
-    private Button btnRemoveDoctor;
     private TabPage tabPatients;
     private DataGridView dgvPatients;
     private Panel panelPatientsTop;

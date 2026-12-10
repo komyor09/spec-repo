@@ -1,7 +1,7 @@
 #nullable disable
 namespace ClinicApp;
 
-partial class DoctorEditForm
+partial class PatientForm
 {
     private System.ComponentModel.IContainer components = null;
 
@@ -21,13 +21,12 @@ partial class DoctorEditForm
     {
         lblFullName = new Label();
         txtFullName = new TextBox();
-        lblKind = new Label();
-        cmbKind = new ComboBox();
-        lblCabinet = new Label();
-        numCabinet = new NumericUpDown();
+        lblPhone = new Label();
+        txtPhone = new TextBox();
+        lblBirthDate = new Label();
+        dtpBirthDate = new DateTimePicker();
         btnOk = new Button();
         btnCancel = new Button();
-        ((System.ComponentModel.ISupportInitialize)numCabinet).BeginInit();
         SuspendLayout();
         // 
         // lblFullName
@@ -41,48 +40,45 @@ partial class DoctorEditForm
         // 
         // txtFullName
         // 
-        txtFullName.Location = new Point(150, 22);
+        txtFullName.Location = new Point(130, 22);
         txtFullName.Name = "txtFullName";
         txtFullName.PlaceholderText = "Фамилия Имя Отчество";
-        txtFullName.Size = new Size(280, 23);
+        txtFullName.Size = new Size(300, 23);
         txtFullName.TabIndex = 1;
         // 
-        // lblKind
+        // lblPhone
         // 
-        lblKind.AutoSize = true;
-        lblKind.Location = new Point(20, 65);
-        lblKind.Name = "lblKind";
-        lblKind.Size = new Size(90, 15);
-        lblKind.TabIndex = 2;
-        lblKind.Text = "Специальность:";
+        lblPhone.AutoSize = true;
+        lblPhone.Location = new Point(20, 65);
+        lblPhone.Name = "lblPhone";
+        lblPhone.Size = new Size(59, 15);
+        lblPhone.TabIndex = 2;
+        lblPhone.Text = "Телефон:";
         // 
-        // cmbKind
+        // txtPhone
         // 
-        cmbKind.DropDownStyle = ComboBoxStyle.DropDownList;
-        cmbKind.FormattingEnabled = true;
-        cmbKind.Location = new Point(150, 62);
-        cmbKind.Name = "cmbKind";
-        cmbKind.Size = new Size(200, 23);
-        cmbKind.TabIndex = 3;
+        txtPhone.Location = new Point(130, 62);
+        txtPhone.Name = "txtPhone";
+        txtPhone.PlaceholderText = "только цифры";
+        txtPhone.Size = new Size(300, 23);
+        txtPhone.TabIndex = 3;
         // 
-        // lblCabinet
+        // lblBirthDate
         // 
-        lblCabinet.AutoSize = true;
-        lblCabinet.Location = new Point(20, 105);
-        lblCabinet.Name = "lblCabinet";
-        lblCabinet.Size = new Size(62, 15);
-        lblCabinet.TabIndex = 4;
-        lblCabinet.Text = "Кабинет:";
+        lblBirthDate.AutoSize = true;
+        lblBirthDate.Location = new Point(20, 105);
+        lblBirthDate.Name = "lblBirthDate";
+        lblBirthDate.Size = new Size(93, 15);
+        lblBirthDate.TabIndex = 4;
+        lblBirthDate.Text = "Дата рождения:";
         // 
-        // numCabinet
+        // dtpBirthDate
         // 
-        numCabinet.Location = new Point(150, 102);
-        numCabinet.Maximum = new decimal(new int[] { 500, 0, 0, 0 });
-        numCabinet.Minimum = new decimal(new int[] { 1, 0, 0, 0 });
-        numCabinet.Name = "numCabinet";
-        numCabinet.Size = new Size(100, 23);
-        numCabinet.TabIndex = 5;
-        numCabinet.Value = new decimal(new int[] { 101, 0, 0, 0 });
+        dtpBirthDate.Format = DateTimePickerFormat.Short;
+        dtpBirthDate.Location = new Point(130, 102);
+        dtpBirthDate.Name = "dtpBirthDate";
+        dtpBirthDate.Size = new Size(150, 23);
+        dtpBirthDate.TabIndex = 5;
         // 
         // btnOk
         // 
@@ -104,7 +100,7 @@ partial class DoctorEditForm
         btnCancel.Text = "Отмена";
         btnCancel.UseVisualStyleBackColor = true;
         // 
-        // DoctorEditForm
+        // PatientForm
         // 
         AcceptButton = btnOk;
         AutoScaleDimensions = new SizeF(7F, 15F);
@@ -113,19 +109,18 @@ partial class DoctorEditForm
         ClientSize = new Size(460, 200);
         Controls.Add(btnCancel);
         Controls.Add(btnOk);
-        Controls.Add(numCabinet);
-        Controls.Add(lblCabinet);
-        Controls.Add(cmbKind);
-        Controls.Add(lblKind);
+        Controls.Add(dtpBirthDate);
+        Controls.Add(lblBirthDate);
+        Controls.Add(txtPhone);
+        Controls.Add(lblPhone);
         Controls.Add(txtFullName);
         Controls.Add(lblFullName);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
-        Name = "DoctorEditForm";
+        Name = "PatientForm";
         StartPosition = FormStartPosition.CenterParent;
-        Text = "Врач";
-        ((System.ComponentModel.ISupportInitialize)numCabinet).EndInit();
+        Text = "Пациент";
         ResumeLayout(false);
         PerformLayout();
     }
@@ -134,10 +129,10 @@ partial class DoctorEditForm
 
     private Label lblFullName;
     private TextBox txtFullName;
-    private Label lblKind;
-    private ComboBox cmbKind;
-    private Label lblCabinet;
-    private NumericUpDown numCabinet;
+    private Label lblPhone;
+    private TextBox txtPhone;
+    private Label lblBirthDate;
+    private DateTimePicker dtpBirthDate;
     private Button btnOk;
     private Button btnCancel;
 }

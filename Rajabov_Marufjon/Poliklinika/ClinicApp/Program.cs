@@ -1,19 +1,17 @@
-using Poliklinika.Core.Services;
-
 namespace ClinicApp;
 
+/// <summary>Точка входа приложения.</summary>
 internal static class Program
 {
-    /// <summary>Точка входа приложения.</summary>
     [STAThread]
     private static void Main()
     {
         ApplicationConfiguration.Initialize();
 
-        // Хранилище и логику создаём один раз и передаём в главную форму.
-        IClinicRepository repository = new JsonClinicRepository(JsonClinicRepository.DefaultFilePath);
-        IClinicService service = new ClinicService(repository);
+        // Файл данных лежит рядом с программой (в папке с exe-файлом).
+        string dataFile = Path.Combine(AppContext.BaseDirectory, "clinic-data.json");
+        ClinicService clinic = new ClinicService(dataFile);
 
-        Application.Run(new MainForm(service));
+        Application.Run(new MainForm(clinic));
     }
 }
