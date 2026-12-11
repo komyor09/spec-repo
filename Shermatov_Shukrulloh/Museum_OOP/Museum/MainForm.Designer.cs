@@ -1,0 +1,117 @@
+using System.Drawing;
+using System.Windows.Forms;
+namespace Museum
+{
+    partial class MainForm
+    {
+        private ComboBox cmbExcursion;
+        private ComboBox cmbType;
+        private NumericUpDown numQuantity;
+        private Label lblPrice;
+        private Label lblTotal;
+        private DataGridView gridSales;
+        private Button btnSell;
+        private Button btnDelete;
+        private Label heading;
+        private Label label1;
+        private Label label2;
+        private Label label3;
+
+        private void InitializeComponent()
+        {
+            this.cmbExcursion = new ComboBox();
+            this.cmbType = new ComboBox();
+            this.numQuantity = new NumericUpDown();
+            this.lblPrice = new Label();
+            this.lblTotal = new Label();
+            this.gridSales = new DataGridView();
+            this.btnSell = new Button();
+            this.btnDelete = new Button();
+            this.heading = new Label();
+            this.label1 = new Label();
+            this.label2 = new Label();
+            this.label3 = new Label();
+            ((System.ComponentModel.ISupportInitialize)(this.numQuantity)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.gridSales)).BeginInit();
+            this.SuspendLayout();
+            this.heading.Text = "Музей: экскурсии и билеты";
+            this.heading.Font = new Font("Segoe UI", 19F, FontStyle.Bold);
+            this.heading.Location = new Point(20, 15);
+            this.heading.Size = new Size(700, 42);
+            this.label1.Text = "Экскурсия";
+            this.label1.Location = new Point(20, 70);
+            this.label2.Text = "Тип билета";
+            this.label2.Location = new Point(330, 70);
+            this.label3.Text = "Количество";
+            this.label3.Location = new Point(540, 70);
+            this.cmbExcursion.Location = new Point(20, 96);
+            this.cmbExcursion.Size = new Size(290, 30);
+            this.cmbExcursion.DropDownStyle = ComboBoxStyle.DropDownList;
+            this.cmbExcursion.SelectedIndexChanged += new System.EventHandler(this.UpdatePrice);
+            this.cmbType.Location = new Point(330, 96);
+            this.cmbType.Size = new Size(190, 30);
+            this.cmbType.DropDownStyle = ComboBoxStyle.DropDownList;
+            this.cmbType.SelectedIndexChanged += new System.EventHandler(this.UpdatePrice);
+            this.numQuantity.Location = new Point(540, 96);
+            this.numQuantity.Size = new Size(150, 30);
+            this.numQuantity.Minimum = 1;
+            this.numQuantity.Maximum = 100;
+            this.numQuantity.Value = 1;
+            this.numQuantity.ValueChanged += new System.EventHandler(this.UpdatePrice);
+            this.lblPrice.Location = new Point(20, 145);
+            this.lblPrice.Size = new Size(340, 32);
+            this.lblPrice.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
+            this.btnSell.Location = new Point(490, 140);
+            this.btnSell.Size = new Size(200, 38);
+            this.btnSell.Text = "Продать билет";
+            this.btnSell.Click += new System.EventHandler(this.SellTicket);
+            this.gridSales.Location = new Point(20, 195);
+            this.gridSales.Size = new Size(670, 265);
+            this.gridSales.AllowUserToAddRows = false;
+            this.gridSales.AllowUserToDeleteRows = false;
+            this.gridSales.ReadOnly = true;
+            this.gridSales.MultiSelect = false;
+            this.gridSales.RowHeadersVisible = false;
+            this.gridSales.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+            this.gridSales.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+            this.gridSales.Columns.Add("Excursion", "Экскурсия");
+            this.gridSales.Columns.Add("Type", "Тип билета");
+            this.gridSales.Columns.Add("Quantity", "Количество");
+            this.gridSales.Columns.Add("Sum", "Сумма (с.)");
+            this.gridSales.Columns[0].SortMode = DataGridViewColumnSortMode.NotSortable;
+            this.gridSales.Columns[1].SortMode = DataGridViewColumnSortMode.NotSortable;
+            this.gridSales.Columns[2].SortMode = DataGridViewColumnSortMode.NotSortable;
+            this.gridSales.Columns[3].SortMode = DataGridViewColumnSortMode.NotSortable;
+            this.lblTotal.Location = new Point(20, 480);
+            this.lblTotal.Size = new Size(440, 35);
+            this.lblTotal.Text = "Общая выручка: 0.00 с.";
+            this.lblTotal.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
+            this.btnDelete.Location = new Point(490, 475);
+            this.btnDelete.Size = new Size(200, 38);
+            this.btnDelete.Text = "Удалить продажу";
+            this.btnDelete.Click += new System.EventHandler(this.DeleteTicket);
+            this.AutoScaleMode = AutoScaleMode.Font;
+            this.Font = new Font("Segoe UI", 10F);
+            this.ClientSize = new Size(714, 535);
+            this.FormBorderStyle = FormBorderStyle.FixedSingle;
+            this.MaximizeBox = false;
+            this.StartPosition = FormStartPosition.CenterScreen;
+            this.Text = "Музей — вариант 27";
+            this.Controls.Add(this.heading);
+            this.Controls.Add(this.label1);
+            this.Controls.Add(this.label2);
+            this.Controls.Add(this.label3);
+            this.Controls.Add(this.cmbExcursion);
+            this.Controls.Add(this.cmbType);
+            this.Controls.Add(this.numQuantity);
+            this.Controls.Add(this.lblPrice);
+            this.Controls.Add(this.btnSell);
+            this.Controls.Add(this.gridSales);
+            this.Controls.Add(this.lblTotal);
+            this.Controls.Add(this.btnDelete);
+            ((System.ComponentModel.ISupportInitialize)(this.numQuantity)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.gridSales)).EndInit();
+            this.ResumeLayout(false);
+        }
+    }
+}

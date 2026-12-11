@@ -1,0 +1,16 @@
+C:\Users\Lenovo\Desktop\Museum_OOP\Museum\bin\Debug\net8.0-windows\Museum.exe
+C:\Users\Lenovo\Desktop\Museum_OOP\Museum\bin\Debug\net8.0-windows\Museum.deps.json
+C:\Users\Lenovo\Desktop\Museum_OOP\Museum\bin\Debug\net8.0-windows\Museum.runtimeconfig.json
+C:\Users\Lenovo\Desktop\Museum_OOP\Museum\bin\Debug\net8.0-windows\Museum.dll
+C:\Users\Lenovo\Desktop\Museum_OOP\Museum\bin\Debug\net8.0-windows\Museum.pdb
+C:\Users\Lenovo\Desktop\Museum_OOP\Museum\obj\Debug\net8.0-windows\Museum.MainForm.resources
+C:\Users\Lenovo\Desktop\Museum_OOP\Museum\obj\Debug\net8.0-windows\Museum.csproj.GenerateResource.cache
+C:\Users\Lenovo\Desktop\Museum_OOP\Museum\obj\Debug\net8.0-windows\Museum.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\Lenovo\Desktop\Museum_OOP\Museum\obj\Debug\net8.0-windows\Museum.AssemblyInfoInputs.cache
+C:\Users\Lenovo\Desktop\Museum_OOP\Museum\obj\Debug\net8.0-windows\Museum.AssemblyInfo.cs
+C:\Users\Lenovo\Desktop\Museum_OOP\Museum\obj\Debug\net8.0-windows\Museum.csproj.CoreCompileInputs.cache
+C:\Users\Lenovo\Desktop\Museum_OOP\Museum\obj\Debug\net8.0-windows\Museum.dll
+C:\Users\Lenovo\Desktop\Museum_OOP\Museum\obj\Debug\net8.0-windows\refint\Museum.dll
+C:\Users\Lenovo\Desktop\Museum_OOP\Museum\obj\Debug\net8.0-windows\Museum.pdb
+C:\Users\Lenovo\Desktop\Museum_OOP\Museum\obj\Debug\net8.0-windows\Museum.genruntimeconfig.cache
+C:\Users\Lenovo\Desktop\Museum_OOP\Museum\obj\Debug\net8.0-windows\ref\Museum.dll
