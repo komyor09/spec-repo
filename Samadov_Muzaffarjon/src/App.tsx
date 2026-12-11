@@ -1,4 +1,5 @@
 import {
+  AlertCircle,
   BedDouble,
   Calendar,
   CalendarPlus,
@@ -17,7 +18,8 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {requestClinicApi} from './utils/api.ts';
 import {AppointmentsView} from './components/AppointmentsView.tsx';
 import {InpatientView} from './components/InpatientView.tsx';
 import {LabView} from './components/LabView.tsx';
@@ -86,6 +88,7 @@ export default function App() {
   const [state, setState] = useState<ClinicState | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const [role, setRole] = useState<WorkspaceRole>('doctor');
   const [doctorTab, setDoctorTab] = useState<DoctorTab>('overview');
@@ -100,25 +103,97 @@ export default function App() {
   const [showPatientModal, setShowPatientModal] = useState(false);
   const [showOwnerModal, setShowOwnerModal] = useState(false);
   const [showMedicationModal, setShowMedicationModal] = useState(false);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [printTarget, setPrintTarget] = useState<PrintDocumentTarget | null>(
     null,
   );
   const [globalSearch, setGlobalSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
 
+  const pendingMutationsRef = useRef<Set<string>>(new Set());
+  const [pendingKeys, setPendingKeys] = useState<Set<string>>(() => new Set());
+  const fetchingStateRef = useRef(false);
+
+  const startPending = useCallback((key: string): boolean => {
+    if (pendingMutationsRef.current.has(key)) {
+      return false;
+    }
+    pendingMutationsRef.current.add(key);
+    setPendingKeys((prev) => {
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
+    return true;
+  }, []);
+
+  const finishPending = useCallback((key: string) => {
+    pendingMutationsRef.current.delete(key);
+    setPendingKeys((prev) => {
+      if (!prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.delete(key);
+      return next;
+    });
+  }, []);
+
+  const extractPendingIds = useCallback(
+    (prefix: string): Set<string> => {
+      const ids = new Set<string>();
+      for (const key of pendingKeys) {
+        if (key.startsWith(prefix)) {
+          ids.add(key.slice(prefix.length));
+        }
+      }
+      return ids;
+    },
+    [pendingKeys],
+  );
+
+  const pendingAppointmentIds = useMemo(
+    () => extractPendingIds('appointment-status:'),
+    [extractPendingIds],
+  );
+  const pendingPetIds = useMemo(
+    () => extractPendingIds('pet-update:'),
+    [extractPendingIds],
+  );
+  const pendingMedicationIds = useMemo(
+    () => extractPendingIds('med-stock:'),
+    [extractPendingIds],
+  );
+  const pendingLabIds = useMemo(
+    () => extractPendingIds('lab-update:'),
+    [extractPendingIds],
+  );
+  const pendingTaskIds = useMemo(
+    () => extractPendingIds('inpatient-toggle:'),
+    [extractPendingIds],
+  );
+  const pendingInvoiceIds = useMemo(
+    () => extractPendingIds('invoice-status:'),
+    [extractPendingIds],
+  );
+  const resetting = pendingKeys.has('clinic:reset');
+
   const fetchState = useCallback(async () => {
+    if (fetchingStateRef.current) return;
+    fetchingStateRef.current = true;
+    setLoading(true);
+    setLoadError(null);
     try {
-      setLoading(true);
-      setLoadError(null);
-      const res = await fetch('/api/clinic/state');
-      if (!res.ok) throw new Error('Не удалось загрузить данные клиники');
-      const data = (await res.json()) as ClinicState;
-      setState(data);
-    } catch (err) {
-      setLoadError(
-        err instanceof Error ? err.message : 'Ошибка подключения к серверу',
+      const result = await requestClinicApi<ClinicState>(
+        '/api/clinic/state',
+        undefined,
+        'Не удалось загрузить данные клиники',
       );
+      if (!result.ok) {
+        setLoadError(result.error);
+      } else {
+        setState(result.data);
+      }
     } finally {
+      fetchingStateRef.current = false;
       setLoading(false);
     }
   }, []);
@@ -127,12 +202,77 @@ export default function App() {
     fetchState();
   }, [fetchState]);
 
+  const runMutation = async (
+    url: string,
+    options: RequestInit,
+    fallbackError: string,
+    extractState: (data: unknown) => ClinicState = (data) =>
+      (data as {state: ClinicState}).state,
+    lockKey?: string,
+  ): Promise<boolean> => {
+    if (lockKey && !startPending(lockKey)) {
+      return false;
+    }
+    try {
+      setActionError(null);
+      const result = await requestClinicApi<unknown>(url, options, fallbackError);
+      if (!result.ok) {
+        setActionError(result.error);
+        return false;
+      }
+      setState(extractState(result.data));
+      return true;
+    } finally {
+      if (lockKey) {
+        finishPending(lockKey);
+      }
+    }
+  };
+
+  const runFormMutation = async <T extends {state: ClinicState}>(
+    url: string,
+    payload: unknown,
+    fallbackError: string,
+    onSuccess?: (data: T) => void,
+    lockKey?: string,
+  ): Promise<string | null> => {
+    if (lockKey && !startPending(lockKey)) {
+      return 'Запрос уже выполняется. Подождите завершения.';
+    }
+    try {
+      setActionError(null);
+      const result = await requestClinicApi<T>(
+        url,
+        {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(payload),
+        },
+        fallbackError,
+      );
+      if (!result.ok) return result.error;
+      setState(result.data.state);
+      onSuccess?.(result.data);
+      return null;
+    } finally {
+      if (lockKey) {
+        finishPending(lockKey);
+      }
+    }
+  };
+
   const handleResetDemo = async () => {
-    const res = await fetch('/api/clinic/reset', {method: 'POST'});
-    if (res.ok) {
-      const data = (await res.json()) as ClinicState;
-      setState(data);
+    if (!state) return;
+    const ok = await runMutation(
+      '/api/clinic/reset',
+      {method: 'POST'},
+      'Не удалось сбросить базу данных',
+      (data) => data as ClinicState,
+      'clinic:reset',
+    );
+    if (ok) {
       setSelectedPetId(null);
+      setShowResetConfirm(false);
     }
   };
 
@@ -145,30 +285,30 @@ export default function App() {
     reason: string;
     notes?: string;
   }): Promise<string | null> => {
-    const res = await fetch('/api/appointments', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok) return data.error || 'Ошибка создания записи';
-    setState(data.state);
-    return null;
+    return runFormMutation(
+      '/api/appointments',
+      payload,
+      'Ошибка создания записи',
+      undefined,
+      'appointment:create',
+    );
   };
 
   const handleUpdateAppointmentStatus = async (
     id: string,
     status: AppointmentStatus,
   ) => {
-    const res = await fetch(`/api/appointments/${id}/status`, {
-      method: 'PATCH',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({status}),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setState(data.state);
-    }
+    await runMutation(
+      `/api/appointments/${id}/status`,
+      {
+        method: 'PATCH',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({status}),
+      },
+      'Не удалось обновить статус записи',
+      undefined,
+      `appointment-status:${id}`,
+    );
   };
 
   const handleCreatePatient = async (payload: {
@@ -187,18 +327,17 @@ export default function App() {
     diet: string;
     status: Pet['status'];
   }): Promise<string | null> => {
-    const res = await fetch('/api/patients', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok) return data.error || 'Ошибка регистрации пациента';
-    setState(data.state);
-    setSelectedPetId(data.pet.id);
-    setRole('doctor');
-    setDoctorTab('patients');
-    return null;
+    return runFormMutation<{pet: Pet; state: ClinicState}>(
+      '/api/patients',
+      payload,
+      'Ошибка регистрации пациента',
+      (data) => {
+        setSelectedPetId(data.pet.id);
+        setRole('doctor');
+        setDoctorTab('patients');
+      },
+      'patient:create',
+    );
   };
 
   const handleUpdatePetDetails = async (
@@ -206,16 +345,18 @@ export default function App() {
     payload: Partial<
       Pick<Pet, 'status' | 'weightKg' | 'allergies' | 'diet' | 'cageNumber'>
     >,
-  ) => {
-    const res = await fetch(`/api/patients/${petId}`, {
-      method: 'PATCH',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setState(data.state);
-    }
+  ): Promise<boolean> => {
+    return runMutation(
+      `/api/patients/${petId}`,
+      {
+        method: 'PATCH',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload),
+      },
+      'Не удалось обновить данные пациента',
+      undefined,
+      `pet-update:${petId}`,
+    );
   };
 
   const handleAddMedicalRecord = async (payload: {
@@ -223,23 +364,21 @@ export default function App() {
     veterinarianId: string;
     complaints: string;
     diagnosis: string;
-    temperatureC: number;
-    weightKg: number;
-    heartRateBpm: number;
+    temperatureC?: number;
+    weightKg?: number;
+    heartRateBpm?: number;
     treatmentPlan: string;
     prescriptions: PrescriptionItem[];
     createInvoice?: boolean;
     consultationFeeRub?: number;
   }): Promise<string | null> => {
-    const res = await fetch('/api/medical-records', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok) return data.error || 'Ошибка сохранения осмотра';
-    setState(data.state);
-    return null;
+    return runFormMutation(
+      '/api/medical-records',
+      payload,
+      'Ошибка сохранения осмотра',
+      undefined,
+      `medical-record:create:${payload.petId}`,
+    );
   };
 
   const handleAddVaccination = async (payload: {
@@ -251,15 +390,13 @@ export default function App() {
     batchNumber: string;
     veterinarianId: string;
   }): Promise<string | null> => {
-    const res = await fetch('/api/vaccinations', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok) return data.error || 'Ошибка сохранения прививки';
-    setState(data.state);
-    return null;
+    return runFormMutation(
+      '/api/vaccinations',
+      payload,
+      'Ошибка сохранения прививки',
+      undefined,
+      `vaccination:create:${payload.petId}`,
+    );
   };
 
   const handleCreateOwner = async (payload: {
@@ -269,15 +406,13 @@ export default function App() {
     address: string;
     loyaltyTier: Owner['loyaltyTier'];
   }): Promise<string | null> => {
-    const res = await fetch('/api/owners', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok) return data.error || 'Ошибка добавления владельца';
-    setState(data.state);
-    return null;
+    return runFormMutation(
+      '/api/owners',
+      payload,
+      'Ошибка добавления владельца',
+      undefined,
+      'owner:create',
+    );
   };
 
   const handleCreateMedication = async (payload: {
@@ -295,30 +430,30 @@ export default function App() {
     expiryDate: string;
     unitPriceRub: number;
   }): Promise<string | null> => {
-    const res = await fetch('/api/medications', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok) return data.error || 'Ошибка добавления препарата';
-    setState(data.state);
-    return null;
+    return runFormMutation(
+      '/api/medications',
+      payload,
+      'Ошибка добавления препарата',
+      undefined,
+      'medication:create',
+    );
   };
 
   const handleAdjustMedicationStock = async (
     medicationId: string,
     delta: number,
   ) => {
-    const res = await fetch(`/api/medications/${medicationId}/stock`, {
-      method: 'PATCH',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({delta}),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setState(data.state);
-    }
+    await runMutation(
+      `/api/medications/${medicationId}/stock`,
+      {
+        method: 'PATCH',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({delta}),
+      },
+      'Не удалось изменить остаток препарата',
+      undefined,
+      `med-stock:${medicationId}`,
+    );
   };
 
   const handleOrderLabTest = async (payload: {
@@ -327,15 +462,13 @@ export default function App() {
     testType: string;
     sampleType: string;
   }): Promise<string | null> => {
-    const res = await fetch('/api/lab-tests', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok) return data.error || 'Ошибка создания заказа';
-    setState(data.state);
-    return null;
+    return runFormMutation(
+      '/api/lab-tests',
+      payload,
+      'Ошибка создания заказа',
+      undefined,
+      'lab-test:create',
+    );
   };
 
   const handleUpdateLabTest = async (
@@ -345,26 +478,28 @@ export default function App() {
       resultSummary?: string;
       isAbnormal?: boolean;
     },
-  ) => {
-    const res = await fetch(`/api/lab-tests/${id}`, {
-      method: 'PATCH',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setState(data.state);
-    }
+  ): Promise<boolean> => {
+    return runMutation(
+      `/api/lab-tests/${id}`,
+      {
+        method: 'PATCH',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload),
+      },
+      'Не удалось обновить лабораторное исследование',
+      undefined,
+      `lab-update:${id}`,
+    );
   };
 
   const handleToggleInpatientTask = async (taskId: string) => {
-    const res = await fetch(`/api/inpatient-tasks/${taskId}/toggle`, {
-      method: 'PATCH',
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setState(data.state);
-    }
+    await runMutation(
+      `/api/inpatient-tasks/${taskId}/toggle`,
+      {method: 'PATCH'},
+      'Не удалось обновить статус процедуры',
+      undefined,
+      `inpatient-toggle:${taskId}`,
+    );
   };
 
   const handleAddInpatientTask = async (payload: {
@@ -373,15 +508,13 @@ export default function App() {
     procedure: string;
     notes: string;
   }): Promise<string | null> => {
-    const res = await fetch('/api/inpatient-tasks', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok) return data.error || 'Ошибка';
-    setState(data.state);
-    return null;
+    return runFormMutation(
+      '/api/inpatient-tasks',
+      payload,
+      'Ошибка добавления процедуры',
+      undefined,
+      'inpatient-task:create',
+    );
   };
 
   const handleCreateInvoice = async (payload: {
@@ -389,31 +522,31 @@ export default function App() {
     petId: string;
     title: string;
     amountRub: number;
-  }) => {
-    const res = await fetch('/api/invoices', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setState(data.state);
-    }
+  }): Promise<string | null> => {
+    return runFormMutation(
+      '/api/invoices',
+      payload,
+      'Не удалось выставить счет',
+      undefined,
+      'invoice:create',
+    );
   };
 
   const handleUpdateInvoiceStatus = async (
     id: string,
     status: InvoiceStatus,
   ) => {
-    const res = await fetch(`/api/invoices/${id}/status`, {
-      method: 'PATCH',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({status}),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setState(data.state);
-    }
+    await runMutation(
+      `/api/invoices/${id}/status`,
+      {
+        method: 'PATCH',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({status}),
+      },
+      'Не удалось обновить статус счета',
+      undefined,
+      `invoice-status:${id}`,
+    );
   };
 
   const openPetRecord = (petId: string) => {
@@ -658,11 +791,14 @@ export default function App() {
 
         <button
           type="button"
-          onClick={handleResetDemo}
-          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-300 border border-slate-700 rounded-lg hover:bg-slate-800 hover:text-white transition-colors"
+          onClick={() => {
+            if (!resetting && state) setShowResetConfirm(true);
+          }}
+          disabled={resetting || !state}
+          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-300 border border-slate-700 rounded-lg hover:bg-slate-800 hover:text-white disabled:opacity-50 transition-colors"
         >
           <RotateCcw size={13} />
-          Сбросить базу данных
+          {resetting ? 'Сброс базы...' : 'Сбросить базу данных'}
         </button>
       </div>
     </div>
@@ -850,8 +986,9 @@ export default function App() {
               <span>{loadError}</span>
               <button
                 type="button"
+                disabled={loading}
                 onClick={fetchState}
-                className="px-3.5 py-2 text-xs font-medium text-white bg-red-700 rounded-lg hover:bg-red-800"
+                className="px-3.5 py-2 text-xs font-medium text-white bg-red-700 rounded-lg hover:bg-red-800 disabled:opacity-50"
               >
                 Повторить
               </button>
@@ -861,6 +998,7 @@ export default function App() {
           {state && role === 'doctor' && doctorTab === 'overview' && (
             <OverviewView
               state={state}
+              pendingAppointmentIds={pendingAppointmentIds}
               onSelectPet={openPetRecord}
               onNavigate={(tab) => setDoctorTab(tab)}
               onUpdateAppointmentStatus={handleUpdateAppointmentStatus}
@@ -871,6 +1009,7 @@ export default function App() {
           {state && role === 'doctor' && doctorTab === 'patients' && (
             <PatientsView
               state={state}
+              pendingPetIds={pendingPetIds}
               selectedPetId={selectedPetId}
               onSelectPet={setSelectedPetId}
               onOpenNewPatient={() => setShowPatientModal(true)}
@@ -889,6 +1028,7 @@ export default function App() {
           {state && role === 'doctor' && doctorTab === 'appointments' && (
             <AppointmentsView
               state={state}
+              pendingAppointmentIds={pendingAppointmentIds}
               onOpenNewAppointment={() => setAppointmentModalPetId(null)}
               onUpdateStatus={handleUpdateAppointmentStatus}
               onSelectPet={openPetRecord}
@@ -898,6 +1038,7 @@ export default function App() {
           {state && role === 'doctor' && doctorTab === 'inpatient' && (
             <InpatientView
               state={state}
+              pendingTaskIds={pendingTaskIds}
               onToggleTask={handleToggleInpatientTask}
               onAddTask={handleAddInpatientTask}
               onSelectPet={openPetRecord}
@@ -907,6 +1048,7 @@ export default function App() {
           {state && role === 'doctor' && doctorTab === 'lab' && (
             <LabView
               state={state}
+              pendingLabIds={pendingLabIds}
               onOrderLabTest={handleOrderLabTest}
               onUpdateLabTest={handleUpdateLabTest}
               onSelectPet={openPetRecord}
@@ -916,6 +1058,7 @@ export default function App() {
           {state && role === 'doctor' && doctorTab === 'pharmacy' && (
             <PharmacyView
               state={state}
+              pendingMedicationIds={pendingMedicationIds}
               onAdjustStock={handleAdjustMedicationStock}
               onOpenNewMedication={() => setShowMedicationModal(true)}
             />
@@ -924,6 +1067,7 @@ export default function App() {
           {state && role === 'doctor' && doctorTab === 'owners' && (
             <OwnersView
               state={state}
+              pendingInvoiceIds={pendingInvoiceIds}
               onOpenNewOwner={() => setShowOwnerModal(true)}
               onSelectPet={openPetRecord}
               onOpenOwnerPortal={(ownerId) => {
@@ -944,6 +1088,8 @@ export default function App() {
               state={state}
               activeOwnerId={activeOwnerId}
               activeSection={ownerSection}
+              pendingAppointmentIds={pendingAppointmentIds}
+              pendingInvoiceIds={pendingInvoiceIds}
               onChangeOwner={setActiveOwnerId}
               onBookAppointment={(petId) =>
                 setAppointmentModalPetId(petId ?? null)
@@ -992,7 +1138,78 @@ export default function App() {
           onSubmit={handleCreateMedication}
         />
       )}
+
+      {showResetConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 print:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Подтверждение сброса базы данных"
+        >
+          <div className="w-full max-w-md rounded-xl bg-white border border-slate-200 shadow-xl overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+              <h2 className="text-base font-semibold text-slate-900">
+                Сбросить базу данных?
+              </h2>
+              <button
+                type="button"
+                disabled={resetting}
+                onClick={() => {
+                  if (!resetting) setShowResetConfirm(false);
+                }}
+                className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-50 transition-colors"
+                aria-label="Закрыть окно"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Все добавленные владельцы, пациенты, приёмы, осмотры, анализы, счета и изменения остатков аптеки будут заменены исходными демонстрационными данными.
+              </p>
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  disabled={resetting}
+                  onClick={() => setShowResetConfirm(false)}
+                  className="px-4 py-2 text-sm font-medium text-slate-700 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-50 transition-colors"
+                >
+                  Отмена
+                </button>
+                <button
+                  type="button"
+                  disabled={resetting || !state}
+                  onClick={handleResetDemo}
+                  className="px-4 py-2 text-sm font-medium text-white bg-red-700 rounded-lg hover:bg-red-800 disabled:opacity-50 transition-colors"
+                >
+                  {resetting ? 'Сброс...' : 'Подтвердить сброс'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
+
+      {actionError && (
+        <div
+          role="alert"
+          className="fixed bottom-5 right-5 z-50 max-w-md w-[calc(100%-2.5rem)] bg-white border border-red-200 rounded-xl shadow-lg p-4 text-sm text-red-700 flex items-start justify-between gap-3 print:hidden"
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            <AlertCircle size={18} className="shrink-0 mt-0.5 text-red-600" />
+            <span className="break-words">{actionError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="p-1 text-red-400 hover:text-red-700 rounded-md shrink-0"
+            aria-label="Закрыть уведомление об ошибке"
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
 
       {state && printTarget && (
         <PrintPreviewModal

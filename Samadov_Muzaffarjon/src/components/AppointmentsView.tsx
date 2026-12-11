@@ -6,13 +6,15 @@ import {AppointmentStatusLabel} from './StatusText.tsx';
 
 export function AppointmentsView({
   state,
+  pendingAppointmentIds,
   onOpenNewAppointment,
   onUpdateStatus,
   onSelectPet,
 }: {
   state: ClinicState;
+  pendingAppointmentIds: Set<string>;
   onOpenNewAppointment: () => void;
-  onUpdateStatus: (id: string, status: AppointmentStatus) => void;
+  onUpdateStatus: (id: string, status: AppointmentStatus) => Promise<void> | void;
   onSelectPet: (petId: string) => void;
 }) {
   const [statusFilter, setStatusFilter] = useState<'Все' | AppointmentStatus>(
@@ -74,6 +76,7 @@ export function AppointmentsView({
               [
                 'Все',
                 'Запланирован',
+                'В клинике',
                 'На приеме',
                 'Завершен',
                 'Отменен',
@@ -139,6 +142,7 @@ export function AppointmentsView({
                   const vet = state.veterinarians.find(
                     (v) => v.id === apt.veterinarianId,
                   );
+                  const isUpdating = pendingAppointmentIds.has(apt.id);
                   return (
                     <tr key={apt.id} className="hover:bg-slate-50">
                       <td className="py-3 px-4 font-mono text-xs tabular-nums whitespace-nowrap">
@@ -190,23 +194,26 @@ export function AppointmentsView({
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-2">
-                          {apt.status === 'Запланирован' && (
+                          {(apt.status === 'Запланирован' ||
+                            apt.status === 'В клинике') && (
                             <>
                               <button
                                 type="button"
+                                disabled={isUpdating}
                                 onClick={() =>
                                   onUpdateStatus(apt.id, 'На приеме')
                                 }
-                                className="px-2.5 py-1 text-xs font-medium text-teal-700 border border-teal-200 bg-teal-50 rounded-md hover:bg-teal-100 whitespace-nowrap"
+                                className="px-2.5 py-1 text-xs font-medium text-teal-700 border border-teal-200 bg-teal-50 rounded-md hover:bg-teal-100 disabled:opacity-50 whitespace-nowrap"
                               >
                                 Принять
                               </button>
                               <button
                                 type="button"
+                                disabled={isUpdating}
                                 onClick={() =>
                                   onUpdateStatus(apt.id, 'Отменен')
                                 }
-                                className="px-2.5 py-1 text-xs font-medium text-slate-600 border border-slate-200 rounded-md hover:bg-slate-100 whitespace-nowrap"
+                                className="px-2.5 py-1 text-xs font-medium text-slate-600 border border-slate-200 rounded-md hover:bg-slate-100 disabled:opacity-50 whitespace-nowrap"
                               >
                                 Отменить
                               </button>
@@ -215,10 +222,11 @@ export function AppointmentsView({
                           {apt.status === 'На приеме' && (
                             <button
                               type="button"
+                              disabled={isUpdating}
                               onClick={() =>
                                 onUpdateStatus(apt.id, 'Завершен')
                               }
-                              className="px-2.5 py-1 text-xs font-medium text-emerald-700 border border-emerald-200 bg-emerald-50 rounded-md hover:bg-emerald-100 whitespace-nowrap"
+                              className="px-2.5 py-1 text-xs font-medium text-emerald-700 border border-emerald-200 bg-emerald-50 rounded-md hover:bg-emerald-100 disabled:opacity-50 whitespace-nowrap"
                             >
                               Завершить
                             </button>

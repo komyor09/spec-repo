@@ -2,88 +2,136 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.FileProviders;
-using VetMed.Api.Application.Interfaces;
-using VetMed.Api.Application.Services;
-using VetMed.Api.Infrastructure.Persistence;
+using Microsoft.Extensions.Options;
 using VetMed.Api.Middleware;
+using VetMed.Api.Services;
+using VetMed.Api.Storage;
+
+static void ConfigureJsonOptions(JsonSerializerOptions options)
+{
+    options.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+    options.PropertyNameCaseInsensitive = true;
+    options.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
+    options.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping;
+}
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Запускаем сервер на http://localhost:5080 (если порт не задан отдельно)
 if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ASPNETCORE_URLS"))
     && !args.Any(a => a.StartsWith("--urls", StringComparison.OrdinalIgnoreCase)))
 {
-    builder.WebHost.UseUrls("http://localhost:3000");
+    builder.WebHost.UseUrls("http://localhost:5080");
 }
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("ViteDev", policy =>
+    {
+        policy.WithOrigins("http://localhost:3000", "http://127.0.0.1:3000")
+              .AllowAnyHeader()
+              .AllowAnyMethod();
+    });
+});
+
+// Настраиваем JSON (camelCase, как в JavaScript/React, и русский текст без \uXXXX)
+builder.Services.Configure<Microsoft.AspNetCore.Http.Json.JsonOptions>(options =>
+{
+    ConfigureJsonOptions(options.SerializerOptions);
+});
 
 builder.Services
     .AddControllers()
     .AddJsonOptions(options =>
     {
-        options.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
-        options.JsonSerializerOptions.PropertyNameCaseInsensitive = true;
-        options.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
-        options.JsonSerializerOptions.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping;
+        ConfigureJsonOptions(options.JsonSerializerOptions);
+    })
+    .ConfigureApiBehaviorOptions(options =>
+    {
+        options.InvalidModelStateResponseFactory = ApiValidationErrorFormatter.CreateInvalidModelStateResponse;
+        options.SuppressMapClientErrors = true;
     });
 
-builder.Services.AddSingleton<IClinicSeedProvider, DefaultClinicSeedProvider>();
-builder.Services.AddSingleton<IClinicRepository, JsonClinicRepository>();
-builder.Services.AddScoped<IScheduleValidator, ClinicScheduleValidator>();
-builder.Services.AddScoped<IPharmacyService, PharmacyService>();
-builder.Services.AddScoped<IBillingService, ClinicBillingService>();
-builder.Services.AddScoped<IClinicService, ClinicService>();
+// Регистрируем хранилище (через интерфейс IClinicStorage) и наш основной сервис
+builder.Services.AddSingleton<IClinicStorage, JsonClinicStorage>();
+builder.Services.AddScoped<ClinicService>();
 
 var app = builder.Build();
 
-app.UseMiddleware<DomainExceptionMiddleware>();
+var apiJsonOptions = app.Services
+    .GetRequiredService<IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>>()
+    .Value
+    .SerializerOptions;
 
-var workspaceRoot = WorkspacePathResolver.ResolveWorkspaceRoot();
-var distPath = Path.Combine(workspaceRoot, "dist");
-var distIndex = Path.Combine(distPath, "index.html");
-
-if (Directory.Exists(distPath) && File.Exists(distIndex))
+if (app.Environment.IsDevelopment())
 {
-    var fileProvider = new PhysicalFileProvider(distPath);
-    app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = fileProvider });
-    app.UseStaticFiles(new StaticFileOptions { FileProvider = fileProvider });
+    app.UseCors("ViteDev");
+}
+
+// Единая обработка исключений и статусных ошибок (400/404/409/500) для всего API
+app.UseMiddleware<ApiExceptionMiddleware>();
+
+app.UseStatusCodePages(async statusCodeContext =>
+{
+    var context = statusCodeContext.HttpContext;
+    if (!context.Request.Path.StartsWithSegments("/api") || context.Response.HasStarted)
+    {
+        return;
+    }
+
+    var message = context.Response.StatusCode switch
+    {
+        StatusCodes.Status400BadRequest => "Некорректный запрос",
+        StatusCodes.Status404NotFound => "Маршрут API не найден",
+        StatusCodes.Status405MethodNotAllowed => "HTTP-метод не поддерживается для данного маршрута API",
+        StatusCodes.Status415UnsupportedMediaType => "Неподдерживаемый тип содержимого. Ожидается application/json",
+        >= 500 => ApiExceptionMiddleware.UnexpectedErrorMessage,
+        _ => "Ошибка выполнения запроса"
+    };
+
+    context.Response.ContentType = "application/json; charset=utf-8";
+    await context.Response.WriteAsJsonAsync(new ApiErrorResponse(message), apiJsonOptions);
+});
+
+// Если собран фронтенд (папка dist/), раздаём его напрямую с C#-сервера
+var distFolder = Path.Combine(JsonClinicStorage.FindProjectRoot(), "dist");
+var indexHtml = Path.Combine(distFolder, "index.html");
+
+if (Directory.Exists(distFolder) && File.Exists(indexHtml))
+{
+    var files = new PhysicalFileProvider(distFolder);
+    app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files });
+    app.UseStaticFiles(new StaticFileOptions { FileProvider = files });
 }
 
 app.MapControllers();
 
-if (Directory.Exists(distPath) && File.Exists(distIndex))
+app.MapFallback(async context =>
 {
-    app.MapFallback(async context =>
+    if (context.Request.Path.StartsWithSegments("/api"))
     {
-        if (context.Request.Path.StartsWithSegments("/api"))
-        {
-            context.Response.StatusCode = StatusCodes.Status404NotFound;
-            await context.Response.WriteAsJsonAsync(new { error = "Маршрут API не найден" });
-            return;
-        }
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        context.Response.ContentType = "application/json; charset=utf-8";
+        await context.Response.WriteAsJsonAsync(new ApiErrorResponse("Маршрут API не найден"), apiJsonOptions);
+        return;
+    }
 
+    if (Directory.Exists(distFolder) && File.Exists(indexHtml))
+    {
         context.Response.ContentType = "text/html; charset=utf-8";
-        await context.Response.SendFileAsync(distIndex);
-    });
-}
-else
-{
-    app.MapGet("/", () => Results.Content(
-        """
-        <!doctype html>
-        <html lang="ru">
-        <head><meta charset="utf-8"><title>ВетМед — C# API</title></head>
-        <body style="font-family: system-ui, sans-serif; max-width: 680px; margin: 48px auto; padding: 0 20px; line-height: 1.6;">
-          <h1>API «ВетМед» на C# (.NET 8) успешно запущен</h1>
-          <p>Сервер работает на <code>http://localhost:3000</code>, но папка <code>dist/</code> с интерфейсом ещё не собрана.</p>
-          <p>Чтобы открыть полный веб-интерфейс через C#-сервер:</p>
-          <ol>
-            <li>Выполните в корне проекта: <code>npm install</code> и <code>npm run build</code></li>
-            <li>Перезапустите <code>dotnet run --project VetMed.Api</code></li>
-          </ol>
-          <p>Проверка работы API прямо сейчас: <a href="/api/clinic/state">/api/clinic/state</a> | <a href="/api/clinic/oop-summary">/api/clinic/oop-summary</a></p>
-        </body>
-        </html>
-        """,
-        "text/html; charset=utf-8"));
-}
+        await context.Response.SendFileAsync(indexHtml);
+        return;
+    }
+
+    context.Response.StatusCode = 404;
+    context.Response.ContentType = "text/html; charset=utf-8";
+    await context.Response.WriteAsync(
+        "<!doctype html><html lang=\"ru\"><head><meta charset=\"utf-8\"><title>ВетМед API</title></head>" +
+        "<body style=\"font-family:sans-serif;padding:2rem\">" +
+        "<h1>VetMed ASP.NET Core Web API запущен</h1>" +
+        "<p>Собранный фронтенд (папка <code>dist/</code>) не найден.</p>" +
+        "<p>Выполните <code>npm run build</code> и перезапустите сервер, либо запустите Vite в режиме разработки: <code>npm run dev</code> (http://localhost:3000).</p>" +
+        "</body></html>");
+});
 
 app.Run();

@@ -33,10 +33,29 @@ export default defineConfig(() => {
       },
     },
     server: {
+      host: '0.0.0.0',
+      port: 3000,
+      strictPort: true,
+      proxy: {
+        '/api': {
+          target: process.env.VITE_API_URL || 'http://localhost:5080',
+          changeOrigin: true,
+        },
+      },
       // HMR can be disabled via DISABLE_HMR env var.
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
+    },
+    preview: {
+      host: '0.0.0.0',
+      port: 4173,
+      proxy: {
+        '/api': {
+          target: process.env.VITE_API_URL || 'http://localhost:5080',
+          changeOrigin: true,
+        },
+      },
     },
   };
 });

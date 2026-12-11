@@ -21,19 +21,24 @@ export type DoctorTab =
 
 export function OverviewView({
   state,
+  pendingAppointmentIds,
   onSelectPet,
   onNavigate,
   onUpdateAppointmentStatus,
   onOpenNewAppointment,
 }: {
   state: ClinicState;
+  pendingAppointmentIds: Set<string>;
   onSelectPet: (petId: string) => void;
   onNavigate: (tab: DoctorTab) => void;
-  onUpdateAppointmentStatus: (id: string, status: AppointmentStatus) => void;
+  onUpdateAppointmentStatus: (id: string, status: AppointmentStatus) => Promise<void> | void;
   onOpenNewAppointment: () => void;
 }) {
   const activeAppointments = state.appointments.filter(
-    (a) => a.status === 'Запланирован' || a.status === 'На приеме',
+    (a) =>
+      a.status === 'Запланирован' ||
+      a.status === 'В клинике' ||
+      a.status === 'На приеме',
   );
   const lowStockMeds = state.medications.filter(
     (m) => m.stockQty <= m.minThreshold,
@@ -169,6 +174,7 @@ export function OverviewView({
                   const vet = state.veterinarians.find(
                     (v) => v.id === apt.veterinarianId,
                   );
+                  const isUpdating = pendingAppointmentIds.has(apt.id);
                   return (
                     <div
                       key={apt.id}
@@ -202,13 +208,15 @@ export function OverviewView({
 
                       <div className="flex items-center gap-3 shrink-0">
                         <AppointmentStatusLabel status={apt.status} />
-                        {apt.status === 'Запланирован' && (
+                        {(apt.status === 'Запланирован' ||
+                          apt.status === 'В клинике') && (
                           <button
                             type="button"
+                            disabled={isUpdating}
                             onClick={() =>
                               onUpdateAppointmentStatus(apt.id, 'На приеме')
                             }
-                            className="px-3 py-1.5 text-xs font-medium text-teal-700 border border-teal-200 bg-teal-50 rounded-lg hover:bg-teal-100 transition-colors whitespace-nowrap"
+                            className="px-3 py-1.5 text-xs font-medium text-teal-700 border border-teal-200 bg-teal-50 rounded-lg hover:bg-teal-100 disabled:opacity-50 transition-colors whitespace-nowrap"
                           >
                             Начать прием
                           </button>
@@ -216,10 +224,11 @@ export function OverviewView({
                         {apt.status === 'На приеме' && (
                           <button
                             type="button"
+                            disabled={isUpdating}
                             onClick={() =>
                               onUpdateAppointmentStatus(apt.id, 'Завершен')
                             }
-                            className="px-3 py-1.5 text-xs font-medium text-emerald-700 border border-emerald-200 bg-emerald-50 rounded-lg hover:bg-emerald-100 transition-colors whitespace-nowrap"
+                            className="px-3 py-1.5 text-xs font-medium text-emerald-700 border border-emerald-200 bg-emerald-50 rounded-lg hover:bg-emerald-100 disabled:opacity-50 transition-colors whitespace-nowrap"
                           >
                             Завершить
                           </button>

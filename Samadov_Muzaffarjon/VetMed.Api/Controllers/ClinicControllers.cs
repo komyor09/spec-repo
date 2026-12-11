@@ -1,211 +1,210 @@
 using Microsoft.AspNetCore.Mvc;
-using VetMed.Api.Application.Contracts;
-using VetMed.Api.Application.Interfaces;
+using VetMed.Api.Models;
+using VetMed.Api.Services;
 
 namespace VetMed.Api.Controllers;
 
+// Общий базовый контроллер с доступом к ClinicService.
+// Обработка ошибок централизована в ApiExceptionMiddleware и настройках [ApiController].
+public abstract class BaseClinicController : ControllerBase
+{
+    protected readonly ClinicService _service;
+
+    protected BaseClinicController(ClinicService service)
+    {
+        _service = service;
+    }
+
+    protected IActionResult Run(Func<IActionResult> action) => action();
+}
+
 [ApiController]
 [Route("api/clinic")]
-public sealed class ClinicController : ControllerBase
+public class ClinicController : BaseClinicController
 {
-    private readonly IClinicService _clinicService;
-
-    public ClinicController(IClinicService clinicService) => _clinicService = clinicService;
+    public ClinicController(ClinicService service) : base(service) { }
 
     [HttpGet("state")]
-    public IActionResult GetState() => Ok(_clinicService.GetState());
+    public IActionResult GetState() => Run(() => Ok(_service.GetState()));
 
     [HttpPost("reset")]
-    public IActionResult ResetState() => Ok(_clinicService.ResetState());
+    public IActionResult ResetState() => Run(() => Ok(_service.ResetState()));
 
     [HttpGet("oop-summary")]
-    public IActionResult GetOopSummary() => Ok(_clinicService.GetPolymorphicEntitySummaries());
+    public IActionResult GetOopSummary() => Run(() => Ok(_service.GetOopSummary()));
+
+    [HttpGet("care-protocols")]
+    public IActionResult GetCareProtocols() => Run(() => Ok(_service.GetCareProtocols()));
 }
 
 [ApiController]
 [Route("api/owners")]
-public sealed class OwnersController : ControllerBase
+public class OwnersController : BaseClinicController
 {
-    private readonly IClinicService _clinicService;
-
-    public OwnersController(IClinicService clinicService) => _clinicService = clinicService;
+    public OwnersController(ClinicService service) : base(service) { }
 
     [HttpPost]
-    public IActionResult Create([FromBody] CreateOwnerRequest request)
+    public IActionResult Create([FromBody] CreateOwnerRequest req) => Run(() =>
     {
-        var (owner, state) = _clinicService.CreateOwner(request);
-        return StatusCode(StatusCodes.Status201Created, new { owner, state });
-    }
+        var owner = _service.CreateOwner(req, out var state);
+        return StatusCode(201, new { owner, state });
+    });
 }
 
 [ApiController]
 [Route("api/patients")]
-public sealed class PatientsController : ControllerBase
+public class PatientsController : BaseClinicController
 {
-    private readonly IClinicService _clinicService;
-
-    public PatientsController(IClinicService clinicService) => _clinicService = clinicService;
+    public PatientsController(ClinicService service) : base(service) { }
 
     [HttpPost]
-    public IActionResult Create([FromBody] CreatePatientRequest request)
+    public IActionResult Create([FromBody] CreatePatientRequest req) => Run(() =>
     {
-        var (pet, state) = _clinicService.CreatePatient(request);
-        return StatusCode(StatusCodes.Status201Created, new { pet, state });
-    }
+        var pet = _service.CreatePet(req, out var state);
+        return StatusCode(201, new { pet, state });
+    });
 
     [HttpPatch("{id}")]
-    public IActionResult Update(string id, [FromBody] UpdatePatientRequest request)
+    public IActionResult Update(string id, [FromBody] UpdatePatientRequest req) => Run(() =>
     {
-        var (pet, state) = _clinicService.UpdatePatient(id, request);
+        var pet = _service.UpdatePet(id, req, out var state);
         return Ok(new { pet, state });
-    }
+    });
 }
 
 [ApiController]
 [Route("api/appointments")]
-public sealed class AppointmentsController : ControllerBase
+public class AppointmentsController : BaseClinicController
 {
-    private readonly IClinicService _clinicService;
-
-    public AppointmentsController(IClinicService clinicService) => _clinicService = clinicService;
+    public AppointmentsController(ClinicService service) : base(service) { }
 
     [HttpPost]
-    public IActionResult Create([FromBody] CreateAppointmentRequest request)
+    public IActionResult Create([FromBody] CreateAppointmentRequest req) => Run(() =>
     {
-        var (appointment, state) = _clinicService.CreateAppointment(request);
-        return StatusCode(StatusCodes.Status201Created, new { appointment, state });
-    }
+        var appointment = _service.CreateAppointment(req, out var state);
+        return StatusCode(201, new { appointment, state });
+    });
 
     [HttpPatch("{id}/status")]
-    public IActionResult UpdateStatus(string id, [FromBody] UpdateStatusRequest request)
+    public IActionResult UpdateStatus(string id, [FromBody] UpdateStatusRequest req) => Run(() =>
     {
-        var (appointment, state) = _clinicService.UpdateAppointmentStatus(id, request.Status);
+        var appointment = _service.UpdateAppointmentStatus(id, req.Status, out var state);
         return Ok(new { appointment, state });
-    }
+    });
 }
 
 [ApiController]
 [Route("api/medical-records")]
-public sealed class MedicalRecordsController : ControllerBase
+public class MedicalRecordsController : BaseClinicController
 {
-    private readonly IClinicService _clinicService;
-
-    public MedicalRecordsController(IClinicService clinicService) => _clinicService = clinicService;
+    public MedicalRecordsController(ClinicService service) : base(service) { }
 
     [HttpPost]
-    public IActionResult Create([FromBody] CreateMedicalRecordRequest request)
+    public IActionResult Create([FromBody] CreateMedicalRecordRequest req) => Run(() =>
     {
-        var (record, invoice, state) = _clinicService.CreateMedicalRecord(request);
-        return invoice is not null
-            ? StatusCode(StatusCodes.Status201Created, new { record, invoice, state })
-            : StatusCode(StatusCodes.Status201Created, new { record, state });
-    }
+        var res = _service.CreateMedicalRecord(req);
+        if (res.Invoice != null)
+        {
+            return StatusCode(201, new { record = res.Record, invoice = res.Invoice, state = res.State });
+        }
+        return StatusCode(201, new { record = res.Record, state = res.State });
+    });
 }
 
 [ApiController]
 [Route("api/vaccinations")]
-public sealed class VaccinationsController : ControllerBase
+public class VaccinationsController : BaseClinicController
 {
-    private readonly IClinicService _clinicService;
-
-    public VaccinationsController(IClinicService clinicService) => _clinicService = clinicService;
+    public VaccinationsController(ClinicService service) : base(service) { }
 
     [HttpPost]
-    public IActionResult Create([FromBody] CreateVaccinationRequest request)
+    public IActionResult Create([FromBody] CreateVaccinationRequest req) => Run(() =>
     {
-        var (vaccination, state) = _clinicService.CreateVaccination(request);
-        return StatusCode(StatusCodes.Status201Created, new { vaccination, state });
-    }
+        var vaccination = _service.CreateVaccination(req, out var state);
+        return StatusCode(201, new { vaccination, state });
+    });
 }
 
 [ApiController]
 [Route("api/medications")]
-public sealed class MedicationsController : ControllerBase
+public class MedicationsController : BaseClinicController
 {
-    private readonly IClinicService _clinicService;
-
-    public MedicationsController(IClinicService clinicService) => _clinicService = clinicService;
+    public MedicationsController(ClinicService service) : base(service) { }
 
     [HttpPost]
-    public IActionResult Create([FromBody] CreateMedicationRequest request)
+    public IActionResult Create([FromBody] CreateMedicationRequest req) => Run(() =>
     {
-        var (medication, state) = _clinicService.CreateMedication(request);
-        return StatusCode(StatusCodes.Status201Created, new { medication, state });
-    }
+        var medication = _service.CreateMedication(req, out var state);
+        return StatusCode(201, new { medication, state });
+    });
 
     [HttpPatch("{id}/stock")]
-    public IActionResult AdjustStock(string id, [FromBody] AdjustStockRequest request)
+    public IActionResult AdjustStock(string id, [FromBody] AdjustStockRequest req) => Run(() =>
     {
-        var (medication, state) = _clinicService.AdjustMedicationStock(id, request.Delta ?? 0);
+        var medication = _service.AdjustMedicationStock(id, req.Delta ?? 0, out var state);
         return Ok(new { medication, state });
-    }
+    });
 }
 
 [ApiController]
 [Route("api/lab-tests")]
-public sealed class LabTestsController : ControllerBase
+public class LabTestsController : BaseClinicController
 {
-    private readonly IClinicService _clinicService;
-
-    public LabTestsController(IClinicService clinicService) => _clinicService = clinicService;
+    public LabTestsController(ClinicService service) : base(service) { }
 
     [HttpPost]
-    public IActionResult Create([FromBody] CreateLabTestRequest request)
+    public IActionResult Create([FromBody] CreateLabTestRequest req) => Run(() =>
     {
-        var (labTest, state) = _clinicService.CreateLabTest(request);
-        return StatusCode(StatusCodes.Status201Created, new { labTest, state });
-    }
+        var labTest = _service.CreateLabTest(req, out var state);
+        return StatusCode(201, new { labTest, state });
+    });
 
     [HttpPatch("{id}")]
-    public IActionResult Update(string id, [FromBody] UpdateLabTestRequest request)
+    public IActionResult Update(string id, [FromBody] UpdateLabTestRequest req) => Run(() =>
     {
-        var (labTest, state) = _clinicService.UpdateLabTest(id, request);
+        var labTest = _service.UpdateLabTest(id, req, out var state);
         return Ok(new { labTest, state });
-    }
+    });
 }
 
 [ApiController]
 [Route("api/inpatient-tasks")]
-public sealed class InpatientTasksController : ControllerBase
+public class InpatientTasksController : BaseClinicController
 {
-    private readonly IClinicService _clinicService;
-
-    public InpatientTasksController(IClinicService clinicService) => _clinicService = clinicService;
+    public InpatientTasksController(ClinicService service) : base(service) { }
 
     [HttpPost]
-    public IActionResult Create([FromBody] CreateInpatientTaskRequest request)
+    public IActionResult Create([FromBody] CreateInpatientTaskRequest req) => Run(() =>
     {
-        var (task, state) = _clinicService.CreateInpatientTask(request);
-        return StatusCode(StatusCodes.Status201Created, new { task, state });
-    }
+        var task = _service.CreateInpatientTask(req, out var state);
+        return StatusCode(201, new { task, state });
+    });
 
     [HttpPatch("{id}/toggle")]
-    public IActionResult Toggle(string id)
+    public IActionResult Toggle(string id) => Run(() =>
     {
-        var (task, state) = _clinicService.ToggleInpatientTask(id);
+        var task = _service.ToggleInpatientTask(id, out var state);
         return Ok(new { task, state });
-    }
+    });
 }
 
 [ApiController]
 [Route("api/invoices")]
-public sealed class InvoicesController : ControllerBase
+public class InvoicesController : BaseClinicController
 {
-    private readonly IClinicService _clinicService;
-
-    public InvoicesController(IClinicService clinicService) => _clinicService = clinicService;
+    public InvoicesController(ClinicService service) : base(service) { }
 
     [HttpPost]
-    public IActionResult Create([FromBody] CreateInvoiceRequest request)
+    public IActionResult Create([FromBody] CreateInvoiceRequest req) => Run(() =>
     {
-        var (invoice, state) = _clinicService.CreateInvoice(request);
-        return StatusCode(StatusCodes.Status201Created, new { invoice, state });
-    }
+        var invoice = _service.CreateInvoice(req, out var state);
+        return StatusCode(201, new { invoice, state });
+    });
 
     [HttpPatch("{id}/status")]
-    public IActionResult UpdateStatus(string id, [FromBody] UpdateStatusRequest request)
+    public IActionResult UpdateStatus(string id, [FromBody] UpdateStatusRequest req) => Run(() =>
     {
-        var (invoice, state) = _clinicService.UpdateInvoiceStatus(id, request.Status);
+        var invoice = _service.UpdateInvoiceStatus(id, req.Status, out var state);
         return Ok(new { invoice, state });
-    }
+    });
 }

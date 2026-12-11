@@ -3,9 +3,10 @@ import {
   CheckCircle2,
   Clock,
   Stethoscope,
+  UserCheck,
   XCircle,
 } from 'lucide-react';
-import type {AppointmentStatus, Pet} from '../types/clinic.ts';
+import type {AppointmentStatus, InvoiceStatus, Pet} from '../types/clinic.ts';
 
 export function AppointmentStatusLabel({status}: {status: AppointmentStatus}) {
   switch (status) {
@@ -13,6 +14,13 @@ export function AppointmentStatusLabel({status}: {status: AppointmentStatus}) {
       return (
         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 whitespace-nowrap">
           <Clock size={13} aria-hidden="true" />
+          {status}
+        </span>
+      );
+    case 'В клинике':
+      return (
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-700 whitespace-nowrap">
+          <UserCheck size={13} aria-hidden="true" />
           {status}
         </span>
       );
@@ -27,6 +35,32 @@ export function AppointmentStatusLabel({status}: {status: AppointmentStatus}) {
       return (
         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 whitespace-nowrap">
           <CheckCircle2 size={13} aria-hidden="true" />
+          {status}
+        </span>
+      );
+    case 'Отменен':
+      return (
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 whitespace-nowrap">
+          <XCircle size={13} aria-hidden="true" />
+          {status}
+        </span>
+      );
+  }
+}
+
+export function InvoiceStatusLabel({status}: {status: InvoiceStatus}) {
+  switch (status) {
+    case 'Оплачен':
+      return (
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 whitespace-nowrap">
+          <CheckCircle2 size={13} aria-hidden="true" />
+          {status}
+        </span>
+      );
+    case 'Ожидает оплаты':
+      return (
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 whitespace-nowrap">
+          <Clock size={13} aria-hidden="true" />
           {status}
         </span>
       );

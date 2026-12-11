@@ -7,6 +7,7 @@ export type PetSpecies =
 
 export type AppointmentStatus =
   | 'Запланирован'
+  | 'В клинике'
   | 'На приеме'
   | 'Завершен'
   | 'Отменен';
@@ -23,7 +24,7 @@ export type MedicationCategory =
 
 export type LabTestStatus = 'Назначен' | 'В работе' | 'Готово';
 
-export type InvoiceStatus = 'Оплачен' | 'Ожидает оплаты';
+export type InvoiceStatus = 'Оплачен' | 'Ожидает оплаты' | 'Отменен';
 
 export interface Owner {
   id: string;

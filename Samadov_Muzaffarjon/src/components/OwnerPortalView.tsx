@@ -1,8 +1,6 @@
 import {
   AlertTriangle,
   CalendarPlus,
-  CheckCircle2,
-  Clock,
   FlaskConical,
   Pill,
   Receipt,
@@ -15,7 +13,11 @@ import type {
   InvoiceStatus,
 } from '../types/clinic.ts';
 import {PetAvatar} from './PetAvatar.tsx';
-import {AppointmentStatusLabel, PetHealthLabel} from './StatusText.tsx';
+import {
+  AppointmentStatusLabel,
+  InvoiceStatusLabel,
+  PetHealthLabel,
+} from './StatusText.tsx';
 
 export type OwnerSection =
   | 'pets'
@@ -28,6 +30,8 @@ export function OwnerPortalView({
   state,
   activeOwnerId,
   activeSection,
+  pendingAppointmentIds,
+  pendingInvoiceIds,
   onChangeOwner,
   onBookAppointment,
   onCancelAppointment,
@@ -36,9 +40,11 @@ export function OwnerPortalView({
   state: ClinicState;
   activeOwnerId: string;
   activeSection: OwnerSection;
+  pendingAppointmentIds: Set<string>;
+  pendingInvoiceIds: Set<string>;
   onChangeOwner: (ownerId: string) => void;
   onBookAppointment: (petId?: string) => void;
-  onCancelAppointment: (id: string, status: AppointmentStatus) => void;
+  onCancelAppointment: (id: string, status: AppointmentStatus) => Promise<void> | void;
   onPayInvoice: (invoiceId: string, status: InvoiceStatus) => Promise<void>;
 }) {
   const [petFilter, setPetFilter] = useState<string>('all');
@@ -539,15 +545,19 @@ export function OwnerPortalView({
                           <AppointmentStatusLabel status={apt.status} />
                         </td>
                         <td className="py-3 px-4 text-right whitespace-nowrap">
-                          {apt.status === 'Запланирован' && (
+                          {(apt.status === 'Запланирован' ||
+                            apt.status === 'В клинике') && (
                             <button
                               type="button"
+                              disabled={pendingAppointmentIds.has(apt.id)}
                               onClick={() =>
                                 onCancelAppointment(apt.id, 'Отменен')
                               }
-                              className="text-xs font-medium text-red-700 hover:underline"
+                              className="text-xs font-medium text-red-700 hover:underline disabled:opacity-50"
                             >
-                              Отменить запись
+                              {pendingAppointmentIds.has(apt.id)
+                                ? 'Отмена...'
+                                : 'Отменить запись'}
                             </button>
                           )}
                         </td>
@@ -634,17 +644,7 @@ export function OwnerPortalView({
                           {inv.title}
                         </div>
                         <div className="mt-1">
-                          {inv.status === 'Оплачен' ? (
-                            <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
-                              <CheckCircle2 size={12} />
-                              Оплачен
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700">
-                              <Clock size={12} />
-                              Ожидает оплаты
-                            </span>
-                          )}
+                          <InvoiceStatusLabel status={inv.status} />
                         </div>
                       </div>
                       <div className="text-right shrink-0 space-y-1.5">
@@ -654,10 +654,13 @@ export function OwnerPortalView({
                         {inv.status === 'Ожидает оплаты' && (
                           <button
                             type="button"
+                            disabled={pendingInvoiceIds.has(inv.id)}
                             onClick={() => onPayInvoice(inv.id, 'Оплачен')}
-                            className="px-3 py-1 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800 whitespace-nowrap"
+                            className="px-3 py-1 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap"
                           >
-                            Оплатить
+                            {pendingInvoiceIds.has(inv.id)
+                              ? 'Оплата...'
+                              : 'Оплатить'}
                           </button>
                         )}
                       </div>

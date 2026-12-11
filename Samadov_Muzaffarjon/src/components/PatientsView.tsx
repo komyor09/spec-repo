@@ -11,7 +11,7 @@ import {
   Syringe,
   Trash2,
 } from 'lucide-react';
-import {useMemo, useState, type FormEvent} from 'react';
+import {useMemo, useRef, useState, type FormEvent} from 'react';
 import type {
   ClinicState,
   Pet,
@@ -111,6 +111,7 @@ const SPECIES_TABS: ('Все' | PetSpecies)[] = [
 
 export function PatientsView({
   state,
+  pendingPetIds,
   selectedPetId,
   onSelectPet,
   onOpenNewPatient,
@@ -121,6 +122,7 @@ export function PatientsView({
   onPrintExtract,
 }: {
   state: ClinicState;
+  pendingPetIds: Set<string>;
   selectedPetId: string | null;
   onSelectPet: (id: string | null) => void;
   onOpenNewPatient: () => void;
@@ -130,9 +132,9 @@ export function PatientsView({
     veterinarianId: string;
     complaints: string;
     diagnosis: string;
-    temperatureC: number;
-    weightKg: number;
-    heartRateBpm: number;
+    temperatureC?: number;
+    weightKg?: number;
+    heartRateBpm?: number;
     treatmentPlan: string;
     prescriptions: PrescriptionItem[];
     createInvoice?: boolean;
@@ -152,7 +154,7 @@ export function PatientsView({
     payload: Partial<
       Pick<Pet, 'status' | 'weightKg' | 'allergies' | 'diet' | 'cageNumber'>
     >,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   onPrintExtract: (petId: string) => void;
 }) {
   const [search, setSearch] = useState('');
@@ -167,6 +169,7 @@ export function PatientsView({
   const [draftAllergies, setDraftAllergies] = useState('');
   const [draftDiet, setDraftDiet] = useState('');
   const [draftCage, setDraftCage] = useState('');
+  const savingProfilePetIdsRef = useRef<Set<string>>(new Set());
 
   const selectedPet = useMemo(
     () => state.pets.find((p) => p.id === selectedPetId) ?? null,
@@ -199,6 +202,8 @@ export function PatientsView({
     const labs = state.labTests.filter((l) => l.petId === selectedPet.id);
     const visits = state.appointments.filter((a) => a.petId === selectedPet.id);
 
+    const isUpdatingPet = pendingPetIds.has(selectedPet.id);
+
     const startProfileEdit = () => {
       setDraftWeight(String(selectedPet.weightKg));
       setDraftAllergies(selectedPet.allergies);
@@ -209,13 +214,26 @@ export function PatientsView({
 
     const saveProfileEdit = async (e: FormEvent) => {
       e.preventDefault();
-      await onUpdatePetDetails(selectedPet.id, {
-        weightKg: Number(draftWeight) || selectedPet.weightKg,
-        allergies: draftAllergies.trim() || 'Не выявлены',
-        diet: draftDiet.trim() || selectedPet.diet,
-        cageNumber: draftCage.trim(),
-      });
-      setEditingProfile(false);
+      const petId = selectedPet.id;
+      if (savingProfilePetIdsRef.current.has(petId) || pendingPetIds.has(petId)) {
+        return;
+      }
+      savingProfilePetIdsRef.current.add(petId);
+      try {
+        const trimmedWeight = draftWeight.trim();
+        const parsedWeight = trimmedWeight === '' ? 0 : Number(trimmedWeight);
+        const ok = await onUpdatePetDetails(petId, {
+          weightKg: Number.isFinite(parsedWeight) ? parsedWeight : 0,
+          allergies: draftAllergies.trim(),
+          diet: draftDiet.trim(),
+          cageNumber: draftCage.trim(),
+        });
+        if (ok) {
+          setEditingProfile(false);
+        }
+      } finally {
+        savingProfilePetIdsRef.current.delete(petId);
+      }
     };
 
     return (
@@ -358,12 +376,14 @@ export function PatientsView({
               <div className="mt-1 flex items-center gap-2">
                 <select
                   value={selectedPet.status}
-                  onChange={(e) =>
+                  disabled={isUpdatingPet}
+                  onChange={(e) => {
+                    if (isUpdatingPet) return;
                     onUpdatePetDetails(selectedPet.id, {
                       status: e.target.value as Pet['status'],
-                    })
-                  }
-                  className="h-8 px-2.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-900 focus:outline-none focus:border-teal-700"
+                    });
+                  }}
+                  className="h-8 px-2.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-900 focus:outline-none focus:border-teal-700 disabled:opacity-60"
                 >
                   <option value="Здоров">Здоров</option>
                   <option value="Наблюдение">Наблюдение</option>
@@ -437,9 +457,10 @@ export function PatientsView({
               <div className="md:col-span-2">
                 <button
                   type="submit"
-                  className="w-full h-9 px-3 text-xs font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+                  disabled={isUpdatingPet}
+                  className="w-full h-9 px-3 text-xs font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-50"
                 >
-                  Сохранить
+                  {isUpdatingPet ? 'Сохранение...' : 'Сохранить'}
                 </button>
               </div>
             </form>
@@ -986,9 +1007,9 @@ function NewMedicalRecordForm({
     veterinarianId: string;
     complaints: string;
     diagnosis: string;
-    temperatureC: number;
-    weightKg: number;
-    heartRateBpm: number;
+    temperatureC?: number;
+    weightKg?: number;
+    heartRateBpm?: number;
     treatmentPlan: string;
     prescriptions: PrescriptionItem[];
     createInvoice?: boolean;
@@ -1016,6 +1037,7 @@ function NewMedicalRecordForm({
   const [consultationFeeRub, setConsultationFeeRub] = useState('1800');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   const owner = state.owners.find((o) => o.id === pet.ownerId);
   const discountRate =
@@ -1031,44 +1053,64 @@ function NewMedicalRecordForm({
   const feeValue = Math.max(0, Number(consultationFeeRub) || 0);
   const invoiceTotal = Math.round((feeValue + medsCost) * (1 - discountRate));
 
+  const parseOptionalNumber = (raw: string): number | undefined => {
+    const trimmed = raw.trim();
+    if (trimmed === '') return undefined;
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+
   const addRx = () => {
     const med = state.medications.find((m) => m.id === selectedMedId);
     if (!med) return;
+    const trimmedDays = durationDays.trim();
+    const parsedDays = trimmedDays === '' ? 0 : Number(trimmedDays);
+    const trimmedQty = dispensedQty.trim();
+    const parsedQty = trimmedQty === '' ? 0 : Number(trimmedQty);
     setPrescriptions((prev) => [
       ...prev,
       {
         medicationId: med.id,
         medicationName: med.name,
-        dosage: dosage.trim() || 'По инструкции',
-        frequency: frequency.trim() || '1 раз в сутки',
-        durationDays: Number(durationDays) || 5,
-        dispensedQty: Math.max(0, Number(dispensedQty) || 0),
+        dosage: dosage.trim(),
+        frequency: frequency.trim(),
+        durationDays: Number.isFinite(parsedDays) ? parsedDays : 0,
+        dispensedQty: Number.isFinite(parsedQty) ? parsedQty : -1,
       },
     ]);
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (savingRef.current) return;
     if (!diagnosis.trim()) {
       setError('Укажите клинический диагноз.');
       return;
     }
+    savingRef.current = true;
     setSaving(true);
-    const err = await onSubmit({
-      petId: pet.id,
-      veterinarianId,
-      complaints: complaints.trim() || 'Плановый клинический осмотр',
-      diagnosis: diagnosis.trim(),
-      temperatureC: Number(temperatureC) || 38.5,
-      weightKg: Number(weightKg) || pet.weightKg,
-      heartRateBpm: Number(heartRateBpm) || 92,
-      treatmentPlan: treatmentPlan.trim() || 'Амбулаторное наблюдение',
-      prescriptions,
-      createInvoice,
-      consultationFeeRub: feeValue,
-    });
-    setSaving(false);
-    if (err) setError(err);
+    setError(null);
+    try {
+      const err = await onSubmit({
+        petId: pet.id,
+        veterinarianId,
+        complaints: complaints.trim(),
+        diagnosis: diagnosis.trim(),
+        temperatureC: parseOptionalNumber(temperatureC),
+        weightKg: parseOptionalNumber(weightKg),
+        heartRateBpm: parseOptionalNumber(heartRateBpm),
+        treatmentPlan: treatmentPlan.trim(),
+        prescriptions,
+        createInvoice,
+        consultationFeeRub: createInvoice
+          ? parseOptionalNumber(consultationFeeRub)
+          : undefined,
+      });
+      if (err) setError(err);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   };
 
   return (
@@ -1380,20 +1422,32 @@ function NewVaccinationForm({
     state.veterinarians[0]?.id || '',
   );
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
-    await onSubmit({
-      petId: pet.id,
-      kind,
-      vaccineName,
-      administeredDate,
-      nextDueDate,
-      batchNumber,
-      veterinarianId,
-    });
-    setSaving(false);
+    setError(null);
+    try {
+      const err = await onSubmit({
+        petId: pet.id,
+        kind,
+        vaccineName,
+        administeredDate,
+        nextDueDate,
+        batchNumber,
+        veterinarianId,
+      });
+      if (err) {
+        setError(err);
+      }
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   };
 
   return (
@@ -1401,6 +1455,14 @@ function NewVaccinationForm({
       onSubmit={handleSubmit}
       className="bg-white border border-slate-200 rounded-xl p-5 space-y-4"
     >
+      {error && (
+        <div
+          role="alert"
+          className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700"
+        >
+          {error}
+        </div>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-6 gap-3">
         <div>
           <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -1488,9 +1550,9 @@ function NewVaccinationForm({
           <button
             type="submit"
             disabled={saving}
-            className="px-3 py-1.5 text-xs font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+            className="px-3 py-1.5 text-xs font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-50"
           >
-            Сохранить запись
+            {saving ? 'Сохранение...' : 'Сохранить запись'}
           </button>
         </div>
       </div>

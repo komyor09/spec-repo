@@ -1,5 +1,5 @@
 import {X} from 'lucide-react';
-import {useState, type FormEvent, type ReactNode} from 'react';
+import {useRef, useState, type FormEvent, type ReactNode} from 'react';
 import type {
   Appointment,
   MedicationCategory,
@@ -104,6 +104,7 @@ export function AppointmentModal({
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   const bookedSlots = new Set(
     appointments
@@ -118,6 +119,7 @@ export function AppointmentModal({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     if (!petId || !veterinarianId || !reason.trim()) {
       setError('Выберите питомца, врача и укажите причину визита.');
       return;
@@ -126,22 +128,27 @@ export function AppointmentModal({
       setError('Этот временной слот уже занят. Выберите свободное время.');
       return;
     }
+    submittingRef.current = true;
     setSubmitting(true);
     setError(null);
-    const err = await onSubmit({
-      petId,
-      veterinarianId,
-      date,
-      timeSlot,
-      serviceType,
-      reason: reason.trim(),
-      notes: notes.trim() || undefined,
-    });
-    setSubmitting(false);
-    if (err) {
-      setError(err);
-    } else {
-      onClose();
+    try {
+      const err = await onSubmit({
+        petId,
+        veterinarianId,
+        date,
+        timeSlot,
+        serviceType,
+        reason: reason.trim(),
+        notes: notes.trim() || undefined,
+      });
+      if (err) {
+        setError(err);
+      } else {
+        onClose();
+      }
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
     }
   };
 
@@ -341,35 +348,45 @@ export function PatientModal({
   const [status, setStatus] = useState<Pet['status']>('Здоров');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     if (!name.trim() || !ownerId) {
       setError('Укажите кличку и владельца питомца.');
       return;
     }
+    submittingRef.current = true;
     setSubmitting(true);
-    const err = await onSubmit({
-      ownerId,
-      name: name.trim(),
-      species,
-      breed: breed.trim() || 'Метис',
-      color: color.trim() || 'Не указан',
-      gender,
-      sterilized,
-      birthDate,
-      weightKg: Number(weightKg) || 1,
-      bloodType: bloodType.trim() || 'Не типируется',
-      microchipNumber: microchipNumber.trim(),
-      allergies: allergies.trim() || 'Не выявлены',
-      diet: diet.trim() || 'Стандартный рацион',
-      status,
-    });
-    setSubmitting(false);
-    if (err) {
-      setError(err);
-    } else {
-      onClose();
+    setError(null);
+    try {
+      const trimmedWeight = weightKg.trim();
+      const parsedWeight = trimmedWeight === '' ? 0 : Number(trimmedWeight);
+      const err = await onSubmit({
+        ownerId,
+        name: name.trim(),
+        species,
+        breed: breed.trim(),
+        color: color.trim(),
+        gender,
+        sterilized,
+        birthDate,
+        weightKg: Number.isFinite(parsedWeight) ? parsedWeight : 0,
+        bloodType: bloodType.trim(),
+        microchipNumber: microchipNumber.trim(),
+        allergies: allergies.trim(),
+        diet: diet.trim(),
+        status,
+      });
+      if (err) {
+        setError(err);
+      } else {
+        onClose();
+      }
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
     }
   };
 
@@ -615,26 +632,34 @@ export function OwnerModal({
     useState<Owner['loyaltyTier']>('Стандарт');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     if (!fullName.trim() || !phone.trim()) {
       setError('Укажите ФИО и телефон владельца.');
       return;
     }
+    submittingRef.current = true;
     setSubmitting(true);
-    const err = await onSubmit({
-      fullName: fullName.trim(),
-      phone: phone.trim(),
-      email: email.trim(),
-      address: address.trim(),
-      loyaltyTier,
-    });
-    setSubmitting(false);
-    if (err) {
-      setError(err);
-    } else {
-      onClose();
+    setError(null);
+    try {
+      const err = await onSubmit({
+        fullName: fullName.trim(),
+        phone: phone.trim(),
+        email: email.trim(),
+        address: address.trim(),
+        loyaltyTier,
+      });
+      if (err) {
+        setError(err);
+      } else {
+        onClose();
+      }
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
     }
   };
 
@@ -784,34 +809,51 @@ export function MedicationModal({
   const [unitPriceRub, setUnitPriceRub] = useState('750');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     if (!name.trim() || !activeIngredient.trim()) {
       setError('Укажите наименование и действующее вещество.');
       return;
     }
+    submittingRef.current = true;
     setSubmitting(true);
-    const err = await onSubmit({
-      name: name.trim(),
-      activeIngredient: activeIngredient.trim(),
-      manufacturer: manufacturer.trim() || 'ВетФарм',
-      category,
-      dosageForm: dosageForm.trim(),
-      unit: unit.trim(),
-      stockQty: Number(stockQty) || 0,
-      minThreshold: Number(minThreshold) || 5,
-      storageCondition: storageCondition.trim() || 'До +25 °C',
-      batchNumber: batchNumber.trim(),
-      prescriptionRequired,
-      expiryDate,
-      unitPriceRub: Number(unitPriceRub) || 0,
-    });
-    setSubmitting(false);
-    if (err) {
-      setError(err);
-    } else {
-      onClose();
+    setError(null);
+    try {
+      const trimmedStock = stockQty.trim();
+      const parsedStock = trimmedStock === '' ? 0 : Number(trimmedStock);
+      const trimmedMinThreshold = minThreshold.trim();
+      const parsedMinThreshold =
+        trimmedMinThreshold === '' ? 0 : Number(trimmedMinThreshold);
+      const trimmedPrice = unitPriceRub.trim();
+      const parsedPrice = trimmedPrice === '' ? 0 : Number(trimmedPrice);
+      const err = await onSubmit({
+        name: name.trim(),
+        activeIngredient: activeIngredient.trim(),
+        manufacturer: manufacturer.trim(),
+        category,
+        dosageForm: dosageForm.trim(),
+        unit: unit.trim(),
+        stockQty: Number.isFinite(parsedStock) ? parsedStock : -1,
+        minThreshold: Number.isFinite(parsedMinThreshold)
+          ? parsedMinThreshold
+          : 0,
+        storageCondition: storageCondition.trim(),
+        batchNumber: batchNumber.trim(),
+        prescriptionRequired,
+        expiryDate,
+        unitPriceRub: Number.isFinite(parsedPrice) ? parsedPrice : -1,
+      });
+      if (err) {
+        setError(err);
+      } else {
+        onClose();
+      }
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
     }
   };
 

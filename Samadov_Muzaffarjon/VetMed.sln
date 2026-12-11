@@ -4,6 +4,8 @@ VisualStudioVersion = 17.8.34330.188
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "VetMed.Api", "VetMed.Api\VetMed.Api.csproj", "{B4E2D9C1-7F8A-4B3D-9E6C-1A2B3C4D5E6F}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "VetMed.Tests", "VetMed.Tests\VetMed.Tests.csproj", "{C7D1A4E2-8B3F-4E91-9A5D-2F6E7B8C9D01}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -14,6 +16,10 @@ Global
 		{B4E2D9C1-7F8A-4B3D-9E6C-1A2B3C4D5E6F}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{B4E2D9C1-7F8A-4B3D-9E6C-1A2B3C4D5E6F}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{B4E2D9C1-7F8A-4B3D-9E6C-1A2B3C4D5E6F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C7D1A4E2-8B3F-4E91-9A5D-2F6E7B8C9D01}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C7D1A4E2-8B3F-4E91-9A5D-2F6E7B8C9D01}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C7D1A4E2-8B3F-4E91-9A5D-2F6E7B8C9D01}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C7D1A4E2-8B3F-4E91-9A5D-2F6E7B8C9D01}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

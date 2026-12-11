@@ -1,17 +1,19 @@
 import {CheckSquare, Plus, Square} from 'lucide-react';
-import {useState, type FormEvent} from 'react';
+import {useEffect, useMemo, useRef, useState, type FormEvent} from 'react';
 import type {ClinicState} from '../types/clinic.ts';
 import {PetAvatar} from './PetAvatar.tsx';
 import {PetHealthLabel} from './StatusText.tsx';
 
 export function InpatientView({
   state,
+  pendingTaskIds,
   onToggleTask,
   onAddTask,
   onSelectPet,
 }: {
   state: ClinicState;
-  onToggleTask: (taskId: string) => void;
+  pendingTaskIds: Set<string>;
+  onToggleTask: (taskId: string) => Promise<void> | void;
   onAddTask: (payload: {
     petId: string;
     time: string;
@@ -20,29 +22,63 @@ export function InpatientView({
   }) => Promise<string | null>;
   onSelectPet: (petId: string) => void;
 }) {
-  const hospitalized = state.pets.filter(
-    (p) => p.status === 'Стационар' || p.status === 'Наблюдение',
+  const hospitalized = useMemo(
+    () =>
+      state.pets.filter(
+        (p) => p.status === 'Стационар' || p.status === 'Наблюдение',
+      ),
+    [state.pets],
   );
 
-  const [petId, setPetId] = useState(hospitalized[0]?.id || state.pets[0]?.id || '');
+  const [petId, setPetId] = useState(hospitalized[0]?.id || '');
   const [time, setTime] = useState('16:00');
   const [procedure, setProcedure] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (hospitalized.length === 0) {
+      if (petId !== '') setPetId('');
+      return;
+    }
+    if (!hospitalized.some((p) => p.id === petId)) {
+      setPetId(hospitalized[0].id);
+    }
+  }, [hospitalized, petId]);
 
   const handleAdd = async (e: FormEvent) => {
     e.preventDefault();
-    if (!petId || !procedure.trim()) return;
+    if (savingRef.current) return;
+    if (!petId) {
+      setError('Нет доступного пациента со статусом «Стационар» или «Наблюдение».');
+      return;
+    }
+    if (!procedure.trim()) {
+      setError('Укажите процедуру или препарат.');
+      return;
+    }
+    savingRef.current = true;
     setSaving(true);
-    await onAddTask({
-      petId,
-      time,
-      procedure: procedure.trim(),
-      notes: notes.trim(),
-    });
-    setProcedure('');
-    setNotes('');
-    setSaving(false);
+    setError(null);
+    try {
+      const err = await onAddTask({
+        petId,
+        time,
+        procedure: procedure.trim(),
+        notes: notes.trim(),
+      });
+      if (err) {
+        setError(err);
+        return;
+      }
+      setProcedure('');
+      setNotes('');
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   };
 
   return (
@@ -51,6 +87,14 @@ export function InpatientView({
         <h2 className="text-sm font-semibold text-slate-900 mb-3">
           Назначить процедуру в лист наблюдений
         </h2>
+        {error && (
+          <div
+            role="alert"
+            className="mb-3 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700"
+          >
+            {error}
+          </div>
+        )}
         <form
           onSubmit={handleAdd}
           className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
@@ -59,14 +103,21 @@ export function InpatientView({
             <label className="block text-xs text-slate-500 mb-1">Пациент</label>
             <select
               value={petId}
+              disabled={hospitalized.length === 0}
               onChange={(e) => setPetId(e.target.value)}
-              className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900"
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 disabled:bg-slate-50 disabled:text-slate-400"
             >
-              {state.pets.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} ({p.cageNumber || p.status})
+              {hospitalized.length === 0 ? (
+                <option value="">
+                  Нет пациентов в стационаре или под наблюдением
                 </option>
-              ))}
+              ) : (
+                hospitalized.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.cageNumber || p.status})
+                  </option>
+                ))
+              )}
             </select>
           </div>
           <div className="md:col-span-2">
@@ -106,7 +157,7 @@ export function InpatientView({
           <div className="md:col-span-2">
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || hospitalized.length === 0}
               className="w-full h-9 inline-flex items-center justify-center gap-1.5 px-3 text-xs font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap"
             >
               <Plus size={14} />
@@ -181,12 +232,15 @@ export function InpatientView({
                       Процедуры на текущую смену не назначены.
                     </div>
                   ) : (
-                    tasks.map((task) => (
+                    tasks.map((task) => {
+                      const isToggling = pendingTaskIds.has(task.id);
+                      return (
                       <button
                         key={task.id}
                         type="button"
+                        disabled={isToggling}
                         onClick={() => onToggleTask(task.id)}
-                        className="w-full px-5 py-3 flex items-start gap-3 text-left hover:bg-slate-50 transition-colors"
+                        className="w-full px-5 py-3 flex items-start gap-3 text-left hover:bg-slate-50 disabled:opacity-60 transition-colors"
                       >
                         <span className="mt-0.5 text-teal-700 shrink-0">
                           {task.completed ? (
@@ -215,7 +269,8 @@ export function InpatientView({
                           )}
                         </div>
                       </button>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               </section>

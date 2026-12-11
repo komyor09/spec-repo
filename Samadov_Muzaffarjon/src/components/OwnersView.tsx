@@ -1,9 +1,11 @@
-import {CheckCircle2, Clock, Plus, Printer, Receipt, Search, UserCheck} from 'lucide-react';
-import {useMemo, useState, type FormEvent} from 'react';
+import {Plus, Printer, Receipt, Search, UserCheck} from 'lucide-react';
+import {useEffect, useMemo, useRef, useState, type FormEvent} from 'react';
 import type {ClinicState, InvoiceStatus} from '../types/clinic.ts';
+import {InvoiceStatusLabel} from './StatusText.tsx';
 
 export function OwnersView({
   state,
+  pendingInvoiceIds,
   onOpenNewOwner,
   onSelectPet,
   onOpenOwnerPortal,
@@ -12,6 +14,7 @@ export function OwnersView({
   onPrintInvoice,
 }: {
   state: ClinicState;
+  pendingInvoiceIds: Set<string>;
   onOpenNewOwner: () => void;
   onSelectPet: (petId: string) => void;
   onOpenOwnerPortal: (ownerId: string) => void;
@@ -20,7 +23,7 @@ export function OwnersView({
     petId: string;
     title: string;
     amountRub: number;
-  }) => Promise<void>;
+  }) => Promise<string | null>;
   onUpdateInvoiceStatus: (id: string, status: InvoiceStatus) => Promise<void>;
   onPrintInvoice: (invoiceId: string) => void;
 }) {
@@ -32,6 +35,19 @@ export function OwnersView({
   const [invPetId, setInvPetId] = useState(state.pets[0]?.id || '');
   const [invTitle, setInvTitle] = useState('');
   const [invAmount, setInvAmount] = useState('2400');
+  const [invoiceError, setInvoiceError] = useState<string | null>(null);
+  const [creatingInvoice, setCreatingInvoice] = useState(false);
+  const creatingInvoiceRef = useRef(false);
+
+  useEffect(() => {
+    if (state.pets.length === 0) {
+      if (invPetId !== '') setInvPetId('');
+      return;
+    }
+    if (!state.pets.some((p) => p.id === invPetId)) {
+      setInvPetId(state.pets[0].id);
+    }
+  }, [state.pets, invPetId]);
 
   const filteredOwners = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -49,7 +65,7 @@ export function OwnersView({
     let pending = 0;
     for (const inv of state.invoices) {
       if (inv.status === 'Оплачен') paid += inv.amountRub;
-      else pending += inv.amountRub;
+      else if (inv.status === 'Ожидает оплаты') pending += inv.amountRub;
     }
     return {total: paid + pending, paid, pending};
   }, [state.invoices]);
@@ -64,16 +80,42 @@ export function OwnersView({
 
   const handleInvoiceSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (creatingInvoiceRef.current) return;
     const pet = state.pets.find((p) => p.id === invPetId);
-    if (!pet || !invTitle.trim()) return;
-    await onCreateInvoice({
-      ownerId: pet.ownerId,
-      petId: pet.id,
-      title: invTitle.trim(),
-      amountRub: Number(invAmount) || 0,
-    });
-    setInvTitle('');
-    setShowInvoiceForm(false);
+    if (!pet) {
+      setInvoiceError('Выберите пациента и владельца для выставления счёта.');
+      return;
+    }
+    if (!invTitle.trim()) {
+      setInvoiceError('Укажите наименование услуг или препаратов.');
+      return;
+    }
+    const trimmedAmount = invAmount.trim();
+    const parsedAmount = trimmedAmount === '' ? 0 : Number(trimmedAmount);
+    if (!Number.isFinite(parsedAmount)) {
+      setInvoiceError('Укажите корректную сумму счёта.');
+      return;
+    }
+    creatingInvoiceRef.current = true;
+    setCreatingInvoice(true);
+    setInvoiceError(null);
+    try {
+      const err = await onCreateInvoice({
+        ownerId: pet.ownerId,
+        petId: pet.id,
+        title: invTitle.trim(),
+        amountRub: parsedAmount,
+      });
+      if (err) {
+        setInvoiceError(err);
+        return;
+      }
+      setInvTitle('');
+      setShowInvoiceForm(false);
+    } finally {
+      creatingInvoiceRef.current = false;
+      setCreatingInvoice(false);
+    }
   };
 
   return (
@@ -132,7 +174,10 @@ export function OwnersView({
         ) : (
           <button
             type="button"
-            onClick={() => setShowInvoiceForm((v) => !v)}
+            onClick={() => {
+              setInvoiceError(null);
+              setShowInvoiceForm((v) => !v);
+            }}
             className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap shrink-0"
           >
             <Receipt size={15} />
@@ -243,7 +288,7 @@ export function OwnersView({
           </div>
 
           <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg w-fit">
-            {(['Все', 'Ожидает оплаты', 'Оплачен'] as const).map((st) => (
+            {(['Все', 'Ожидает оплаты', 'Оплачен', 'Отменен'] as const).map((st) => (
               <button
                 key={st}
                 type="button"
@@ -264,23 +309,36 @@ export function OwnersView({
               onSubmit={handleInvoiceSubmit}
               className="bg-white border border-slate-200 rounded-xl p-5 grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
             >
+              {invoiceError && (
+                <div
+                  role="alert"
+                  className="md:col-span-12 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700"
+                >
+                  {invoiceError}
+                </div>
+              )}
               <div className="md:col-span-3">
                 <label className="block text-xs text-slate-500 mb-1">
                   Пациент и владелец
                 </label>
                 <select
                   value={invPetId}
+                  disabled={state.pets.length === 0}
                   onChange={(e) => setInvPetId(e.target.value)}
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs disabled:bg-slate-50 disabled:text-slate-400"
                 >
-                  {state.pets.map((p) => {
-                    const o = state.owners.find((own) => own.id === p.ownerId);
-                    return (
-                      <option key={p.id} value={p.id}>
-                        {p.name} — {o?.fullName}
-                      </option>
-                    );
-                  })}
+                  {state.pets.length === 0 ? (
+                    <option value="">Нет доступных пациентов</option>
+                  ) : (
+                    state.pets.map((p) => {
+                      const o = state.owners.find((own) => own.id === p.ownerId);
+                      return (
+                        <option key={p.id} value={p.id}>
+                          {p.name} — {o?.fullName}
+                        </option>
+                      );
+                    })
+                  )}
                 </select>
               </div>
               <div className="md:col-span-5">
@@ -312,9 +370,10 @@ export function OwnersView({
               <div className="md:col-span-2">
                 <button
                   type="submit"
-                  className="w-full h-9 px-3 text-xs font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+                  disabled={creatingInvoice || !invPetId}
+                  className="w-full h-9 px-3 text-xs font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-50"
                 >
-                  Создать счет
+                  {creatingInvoice ? 'Создание...' : 'Создать счет'}
                 </button>
               </div>
             </form>
@@ -356,17 +415,7 @@ export function OwnersView({
                         {inv.amountRub.toLocaleString('ru-RU')} ₽
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">
-                        {inv.status === 'Оплачен' ? (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
-                            <CheckCircle2 size={13} />
-                            Оплачен
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700">
-                            <Clock size={13} />
-                            Ожидает оплаты
-                          </span>
-                        )}
+                        <InvoiceStatusLabel status={inv.status} />
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-2">
@@ -381,12 +430,15 @@ export function OwnersView({
                           {inv.status === 'Ожидает оплаты' && (
                             <button
                               type="button"
+                              disabled={pendingInvoiceIds.has(inv.id)}
                               onClick={() =>
                                 onUpdateInvoiceStatus(inv.id, 'Оплачен')
                               }
-                              className="px-2.5 py-1 text-xs font-medium text-teal-700 border border-teal-200 bg-teal-50 rounded-md hover:bg-teal-100"
+                              className="px-2.5 py-1 text-xs font-medium text-teal-700 border border-teal-200 bg-teal-50 rounded-md hover:bg-teal-100 disabled:opacity-50"
                             >
-                              Отметить оплаченным
+                              {pendingInvoiceIds.has(inv.id)
+                                ? 'Сохранение...'
+                                : 'Отметить оплаченным'}
                             </button>
                           )}
                         </div>

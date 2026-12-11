@@ -62,11 +62,13 @@ const DOSAGE_PROTOCOLS = [
 
 export function PharmacyView({
   state,
+  pendingMedicationIds,
   onAdjustStock,
   onOpenNewMedication,
 }: {
   state: ClinicState;
-  onAdjustStock: (medicationId: string, delta: number) => void;
+  pendingMedicationIds: Set<string>;
+  onAdjustStock: (medicationId: string, delta: number) => Promise<void> | void;
   onOpenNewMedication: () => void;
 }) {
   const [search, setSearch] = useState('');
@@ -275,6 +277,7 @@ export function PharmacyView({
                 {filtered.map((med) => {
                   const isLow = med.stockQty <= med.minThreshold;
                   const isCold = med.storageCondition.includes('+2');
+                  const isUpdating = pendingMedicationIds.has(med.id);
                   return (
                     <tr key={med.id} className="hover:bg-slate-50">
                       <td className="py-3 px-4">
@@ -331,7 +334,7 @@ export function PharmacyView({
                           <button
                             type="button"
                             onClick={() => onAdjustStock(med.id, -1)}
-                            disabled={med.stockQty <= 0}
+                            disabled={isUpdating || med.stockQty <= 0}
                             className="h-8 w-8 inline-flex items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40"
                             title="Списать 1 единицу"
                             aria-label={`Списать 1 ${med.name}`}
@@ -340,8 +343,9 @@ export function PharmacyView({
                           </button>
                           <button
                             type="button"
+                            disabled={isUpdating}
                             onClick={() => onAdjustStock(med.id, 5)}
-                            className="h-8 px-2.5 inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-100 tabular-nums"
+                            className="h-8 px-2.5 inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 tabular-nums"
                             title="Приход 5 единиц"
                           >
                             <Plus size={13} />5

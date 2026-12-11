@@ -2,84 +2,94 @@
 
 Веб-приложение для автоматизации работы ветеринарной клиники с разделением ролей (**Рабочее место врача** и **Личный кабинет владельца питомца**).
 
-Проект реализован с **объектно-ориентированным бэкендом на C# (.NET 8 / ASP.NET Core Web API)** и веб-интерфейсом на React + TypeScript. Поддерживаются два способа запуска: через **`dotnet run`** (основной режим для проверки C# ООП-части) и через **`npm run dev`**.
+Основным бэкендом проекта является **объектно-ориентированный сервер на C# (.NET 8 / ASP.NET Core Web API)** (`VetMed.sln`, `VetMed.Api/`), а пользовательский интерфейс построен на **React 19 + TypeScript + Vite**.
 
 ---
 
 ## Стек технологий и архитектура ООП
 
-- **Backend (C# / .NET 8):** ASP.NET Core Web API (`VetMed.sln`, `VetMed.Api/`)
-  - **Абстракция и наследование:** базовые абстрактные классы `ClinicEntity`, `PersonBase` (`Owner`, `Veterinarian`), `ClinicalEvent` (`Appointment`, `MedicalRecord`, `Vaccination`, `LabTest`), иерархия исключений `ClinicDomainException` (`DomainValidationException`, `EntityNotFoundException`, `ScheduleConflictException`).
-  - **Инкапсуляция:** защита инвариантов в конструкторах и доменных методах (`AnimalPatient.UpdateCareProfile`, `Medication.Dispense`, `Medication.AdjustStock`, `Appointment.ChangeStatus`, `InpatientTask.ToggleCompletion`).
-  - **Интерфейсы и DI:** `IClinicRepository`, `IClinicSeedProvider`, `IScheduleValidator`, `IPharmacyService`, `IBillingService`, `IClinicService`.
-  - **Полиморфизм:** переопределение `GetDisplaySummary()`, `GetRoleDescription()`, `GetEventTitle()` (сводный вывод доступен по маршруту `/api/clinic/oop-summary`).
-- **Frontend:** React 19, TypeScript, Tailwind CSS, Vite
-- **Хранение данных:** общий локальный файл `data/clinic-db.json` (создаётся автоматически при первом запуске — установка СУБД не требуется)
+- **Backend (C# / .NET 8):** ASP.NET Core Web API (`VetMed.Api/`) и консольные автотесты ООП (`VetMed.Tests/`)
+  - **Абстракция и наследование (`Models/`):** базовые абстрактные классы `BaseEntity`, `Person` (`Owner`, `Veterinarian`), `ClinicEvent` (`Appointment`, `MedicalRecord`, `Vaccination`, `LabTest`), `PetCareRule` (`DogCareRule`, `CatCareRule`, `ExoticCareRule`), иерархия ошибок `ClinicError` (`ValidationError`, `NotFoundError`, `ConflictError`).
+  - **Инкапсуляция:** свойства защищены `private set;` / `protected set;` и изменяются только через методы с проверками (`Pet.UpdateWeight`, `Pet.UpdateProfile`, `Medication.Dispense`, `Medication.ChangeStock`, `Appointment.ChangeStatus`, `LabTest.UpdateProgress`, `Invoice.ChangeStatus`).
+  - **Интерфейсы и DI (`Storage/`, `Models/`):** `IClinicStorage` (`JsonClinicStorage` для работы с файлом и `MemoryStorage` в тестах) и `IDiscountPolicy` (`StandardDiscount`, `CarePlusDiscount`, `VipDiscount`).
+  - **Полиморфизм:** переопределение `GetShortInfo()`, `GetRoleInfo()`, `GetEventTitle()`, `BuildAdvice()` и расчёт скидки `CalculateTotal()` (сводки: `/api/clinic/oop-summary` и `/api/clinic/care-protocols`).
+  - **Единая обработка ошибок (`Middleware/ApiErrorHandling.cs`):** централизованный JSON-формат `{"error": "..."}` для бизнес-ошибок (`400`/`404`/`409`), ошибок валидации моделей `[ApiController]` (`400`) и непредвиденных сбоев (`500`).
+- **Frontend:** React 19, TypeScript, Tailwind CSS 4, Vite 8
+- **Хранение данных:** локальный файл `data/clinic-db.json` (создаётся автоматически при первом запуске и защищён атомарной записью + резервным копированием при повреждении — установка СУБД не требуется)
 
 ---
 
 ## Требования для запуска
 
-1. **.NET 8 SDK** (для запуска C#-сервера через `dotnet run` или Visual Studio 2022 / Rider) — [dotnet.microsoft.com](https://dotnet.microsoft.com/download/dotnet/8.0)
-2. **Node.js 20.0+** (включает `npm`, нужен для сборки фронтенда в `dist/` или запуска в dev-режиме через `npm run dev`) — [nodejs.org](https://nodejs.org)
+По фактическим файлам проекта (`VetMed.Api/VetMed.Api.csproj`, `VetMed.Tests/VetMed.Tests.csproj`, `package.json`):
+
+1. **.NET 8 SDK (`net8.0`)** — для сборки и запуска `VetMed.Api` и `VetMed.Tests` — [dotnet.microsoft.com](https://dotnet.microsoft.com/download/dotnet/8.0)
+2. **Node.js 20.19+ или 22+** (включает `npm`; в проекте используются Vite 8 и `@types/node` 22) — для установки npm-пакетов, сборки фронтенда в `dist/` и запуска Vite dev-сервера — [nodejs.org](https://nodejs.org)
 
 ---
 
-## Способ 1: Запуск на C# через `dotnet run` (основной для проверки предмета)
+## Способ 1: Запуск готового приложения (`npm run start:full`)
 
-1. **Откройте терминал в корневой папке проекта** (где лежат `VetMed.sln` и `package.json`).
+Рекомендуемый режим для проверки и демонстрации работы с единого C#-сервера:
 
-2. **Установите зависимости фронтенда и соберите статику в `dist/`** (выполняется один раз):
+1. **Установите npm-зависимости** (выполняется один раз из корневой папки проекта, где лежат `VetMed.sln` и `package.json`):
    ```bash
    npm install
-   npm run build
    ```
-   *(Если при `npm install` возникает ошибка `ERESOLVE`, выполните `npm install --legacy-peer-deps`.)*
-
-3. **Запустите C#-бэкенд (он же раздаст собранный веб-интерфейс):**
+2. **Соберите фронтенд и запустите ASP.NET Core Web API:**
    ```bash
-   dotnet run --project VetMed.Api
+   npm run start:full
    ```
-   *(Либо откройте `VetMed.sln` в Visual Studio 2022 и нажмите **F5** / **Run**.)*
+   Команда выполнит `npm run build` (соберёт React-интерфейс в `dist/`) и запустит `dotnet run --project VetMed.Api`. C#-сервер одновременно обслуживает `/api/*` и раздаёт собранную статику из `dist/`.
+3. **Откройте приложение в браузере:**
+   ```text
+   http://localhost:5080
+   ```
 
-4. **Откройте приложение в браузере:**
+> Если `dist/` уже собран ранее, можно запускать C#-сервер отдельно командой `npm run start` (или `dotnet run --project VetMed.Api`, а также через Visual Studio 2022 / Rider по `VetMed.sln`).
+
+---
+
+## Способ 2: Режим разработки (два терминала)
+
+Если требуется горячая перезагрузка React-интерфейса через Vite:
+
+1. **Терминал 1 — запуск C# ASP.NET Core Web API (порт `5080`):**
+   ```bash
+   npm run dev:api
+   ```
+2. **Терминал 2 — запуск Vite dev-сервера (порт `3000`, прокси `/api/*` -> `http://localhost:5080`):**
+   ```bash
+   npm run dev:frontend
+   ```
+3. **Откройте приложение в браузере:**
    ```text
    http://localhost:3000
    ```
 
-> Если запустить `dotnet run --project VetMed.Api` до выполнения `npm run build`, все API-маршруты (`/api/clinic/state`, `/api/clinic/oop-summary` и др.) всё равно будут работать, а на главной странице появится подсказка о сборке интерфейса.
+> Примечание: в репозитории сохранён вспомогательный файл `server.ts` (используется скриптом `npm run dev` для среды предпросмотра без `.NET 8 SDK`), а для локальной работы с C# API используются команды `npm run start:full`, `npm run start`, `npm run dev:api` и `npm run dev:frontend`.
 
 ---
 
-## Способ 2: Быстрый запуск в режиме разработки (`npm run dev`)
+## Проверка сборки, тестов и демо-данных
 
-Если нужно быстро запустить интерфейс и Node.js-сервер без сборки `dist/`:
-
-1. Установите зависимости:
-   ```bash
-   npm install
-   ```
-2. Запустите сервер разработки:
-   ```bash
-   npm run dev
-   ```
-3. Откройте в браузере `http://localhost:3000`.
-
-> **Примечание:** Оба сервера (C# `VetMed.Api` и Node `server.ts`) используют один и тот же порт `3000` и общий файл `data/clinic-db.json`, поэтому запускайте их по очереди. При желании запустить C#-сервер на другом порту используйте `dotnet run --project VetMed.Api --urls http://localhost:5080`.
-
----
-
-## Проверка кода и демо-данные
-
-- Проверка сборки C#-проекта:
+- Сборка C#-решения:
   ```bash
-  dotnet build VetMed.sln
+  npm run build:api
+  ```
+- Запуск автотестов ООП на C#:
+  ```bash
+  npm run test:api
+  ```
+- Проверка сборки фронтенда в `dist/`:
+  ```bash
+  npm run build
   ```
 - Проверка типов TypeScript:
   ```bash
   npm run lint
   ```
-- При первом запуске автоматически создаётся база `data/clinic-db.json` (8 пациентов, 4 врача, 12 препаратов, записи на приём, анализы, стационар и счета). В интерфейсе есть кнопка **«Сбросить базу данных»**.
+- При первом запуске автоматически создаётся база `data/clinic-db.json` (8 пациентов, 4 владельца, 4 врача, 12 препаратов, записи на приём, анализы, стационар и счета). В интерфейсе есть кнопка **«Сбросить базу данных»**.
 
 ---
 
