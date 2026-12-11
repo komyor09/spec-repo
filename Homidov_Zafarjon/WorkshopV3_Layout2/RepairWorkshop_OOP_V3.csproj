@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Update="Forms\MainForm.cs"><SubType>Form</SubType></Compile>
+    <Compile Update="Forms\PersonForm.cs"><SubType>Form</SubType></Compile>
+    <Compile Update="Forms\OrderForm.cs"><SubType>Form</SubType></Compile>
+    <Compile Update="Forms\MainForm.Designer.cs"><DependentUpon>MainForm.cs</DependentUpon></Compile>
+    <Compile Update="Forms\PersonForm.Designer.cs"><DependentUpon>PersonForm.cs</DependentUpon></Compile>
+    <Compile Update="Forms\OrderForm.Designer.cs"><DependentUpon>OrderForm.cs</DependentUpon></Compile>
+  </ItemGroup>
+</Project>
