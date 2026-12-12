@@ -1,6 +1,6 @@
 namespace ClinicApp;
 
-/// <summary>Главное окно: вкладки с врачами, пациентами и записями.</summary>
+// Главное окно: вкладки с врачами, пациентами и записями.
 public partial class MainForm : Form
 {
     private readonly ClinicService _clinic;
@@ -16,7 +16,7 @@ public partial class MainForm : Form
         RefreshAll();
     }
 
-    /// <summary>Обновляет все таблицы и строку состояния.</summary>
+    // Обновляет все таблицы и строку состояния.
     private void RefreshAll()
     {
         RefreshDoctors();
@@ -69,21 +69,26 @@ public partial class MainForm : Form
         dgvAppointments.DataSource = appointments
             .OrderBy(item => item.Date)
             .ThenBy(item => item.Hour)
-            .Select(item => new
+            .Select(item =>
             {
-                Номер = item.Id,
-                Дата = item.Date.ToString("dd.MM.yyyy"),
-                Время = item.Hour + ":00",
-                Пациент = _clinic.FindPatient(item.PatientId)?.FullName ?? "—",
-                Врач = _clinic.FindDoctor(item.DoctorId)?.FullName ?? "—",
-                Кабинет = _clinic.FindDoctor(item.DoctorId)?.Cabinet,
-                Цена = item.Price,
-                Статус = item.IsCancelled ? "отменена" : "активна"
+                // Врача ищем один раз на строку, а не три.
+                Doctor? doctor = _clinic.FindDoctor(item.DoctorId);
+                return new
+                {
+                    Номер = item.Id,
+                    Дата = item.Date.ToString("dd.MM.yyyy"),
+                    Время = item.Hour + ":00",
+                    Пациент = _clinic.FindPatient(item.PatientId)?.FullName ?? "—",
+                    Врач = doctor?.FullName ?? "—",
+                    Кабинет = doctor?.Cabinet,
+                    Цена = item.Price,
+                    Статус = item.IsCancelled ? "отменена" : "активна"
+                };
             })
             .ToList();
     }
 
-    /// <summary>Номер выбранной строки (первая колонка таблицы).</summary>
+    // Номер выбранной строки (первая колонка таблицы).
     private static int GetSelectedId(DataGridView grid)
     {
         if (grid.CurrentRow == null)

@@ -2,21 +2,17 @@ using System.Text.Json.Serialization;
 
 namespace ClinicApp;
 
-// ============================================================
-//  МОДЕЛИ: что программа хранит (люди, врач, запись)
-// ============================================================
 
-/// <summary>
-/// Общие данные человека (пациента или врача).
-/// Класс абстрактный: нельзя создать "человека вообще" — только пациента или врача.
-/// </summary>
+// Общие данные человека (пациента или врача).
+// Класс абстрактный: нельзя создать "человека вообще" — только пациента или врача.
+
 public abstract class Person
 {
     public int Id { get; set; }
 
     private string _fullName = "";
 
-    /// <summary>ФИО. Инкапсуляция: свойство само проверяет данные.</summary>
+    // ФИО. Инкапсуляция: свойство само проверяет данные.
     public string FullName
     {
         get => _fullName;
@@ -32,20 +28,20 @@ public abstract class Person
         }
     }
 
-    /// <summary>Полиморфизм: каждый наследник выводит себя по-своему.</summary>
+    // Полиморфизм: каждый наследник выводит себя по-своему.
     public abstract string GetDisplayInfo();
 
-    /// <summary>Благодаря этому список в форме показывает человека красиво.</summary>
+    // Благодаря этому список в форме показывает человека красиво.
     public override string ToString() => GetDisplayInfo();
 }
 
-/// <summary>Пациент поликлиники.</summary>
+// Пациент поликлиники.
 public sealed class Patient : Person
 {
     private string _phone = "";
     private DateOnly _birthDate;
 
-    /// <summary>Телефон хранится только цифрами, проверка — внутри свойства.</summary>
+    // Телефон хранится только цифрами, проверка — внутри свойства.
     public string Phone
     {
         get => _phone;
@@ -75,7 +71,7 @@ public sealed class Patient : Person
         }
     }
 
-    /// <summary>Возраст считается сам, хранить его не нужно.</summary>
+    // Возраст считается сам, хранить его не нужно.
     [JsonIgnore]
     public int Age
     {
@@ -87,24 +83,24 @@ public sealed class Patient : Person
         }
     }
 
-    /// <summary>Оставляет в телефоне только цифры.</summary>
+    // Оставляет в телефоне только цифры.
     public static string NormalizePhone(string phone) =>
         new string((phone ?? "").Where(char.IsDigit).ToArray());
 
     public override string GetDisplayInfo() => $"{FullName} ({Age} лет), тел. {Phone}";
 }
 
-/// <summary>Врач. Специальность задают наследники.</summary>
+// Врач. Специальность задают наследники.
 public abstract class Doctor : Person
 {
     public int Cabinet { get; set; }
 
     public abstract string Specialty { get; }
 
-    /// <summary>Полиморфизм: у каждой специальности своя цена приёма.</summary>
+    // Полиморфизм: у каждой специальности своя цена приёма.
     public virtual decimal VisitPrice => 1500m;
 
-    /// <summary>Полиморфизм: и своя длительность приёма.</summary>
+    // Полиморфизм: и своя длительность приёма.
     public virtual int VisitMinutes => 30;
 
     public override string GetDisplayInfo() => $"{FullName} — {Specialty}, кабинет {Cabinet}";
@@ -140,7 +136,43 @@ public sealed class Pediatrician : Doctor
     public override decimal VisitPrice => 1200m;
 }
 
-/// <summary>Запись пациента на приём к врачу.</summary>
+// Ниже — ещё четыре специальности.
+// Цену и длительность приёма можно не писать: тогда берутся значения из Doctor (1500 руб. / 30 мин).
+public sealed class Neurologist : Doctor
+{
+    public override string Specialty => "Невролог";
+
+    public override decimal VisitPrice => 1800m;
+}
+
+public sealed class Oculist : Doctor
+{
+    public override string Specialty => "Окулист";
+
+    public override decimal VisitPrice => 1600m;
+
+    public override int VisitMinutes => 20;
+}
+
+public sealed class LorDoctor : Doctor
+{
+    public override string Specialty => "ЛОР";
+
+    public override decimal VisitPrice => 1700m;
+
+    public override int VisitMinutes => 25;
+}
+
+public sealed class Dentist : Doctor
+{
+    public override string Specialty => "Стоматолог";
+
+    public override decimal VisitPrice => 3000m;
+
+    public override int VisitMinutes => 45;
+}
+
+// Запись пациента на приём к врачу.
 public sealed class Appointment
 {
     public int Id { get; set; }
@@ -151,10 +183,10 @@ public sealed class Appointment
 
     public DateOnly Date { get; set; }
 
-    /// <summary>Час приёма (с 9 до 15).</summary>
+    // Час приёма (с 9 до 15).
     public int Hour { get; set; }
 
-    /// <summary>Цена на момент записи.</summary>
+    // Цена на момент записи.
     public decimal Price { get; set; }
 
     public bool IsCancelled { get; set; }
@@ -163,7 +195,7 @@ public sealed class Appointment
     public bool IsActive => !IsCancelled;
 }
 
-/// <summary>Именно это сохраняется в файл: пациенты и записи.</summary>
+// Именно это сохраняется в файл: пациенты и записи.
 public sealed class ClinicData
 {
     public List<Patient> Patients { get; set; } = new();

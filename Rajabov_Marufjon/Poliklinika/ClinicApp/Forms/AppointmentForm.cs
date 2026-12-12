@@ -1,6 +1,6 @@
 namespace ClinicApp;
 
-/// <summary>Окно записи пациента на приём.</summary>
+// Окно записи пациента на приём.
 public partial class AppointmentForm : Form
 {
     private readonly ClinicService _clinic;
@@ -20,7 +20,7 @@ public partial class AppointmentForm : Form
         RefreshSlots();
     }
 
-    /// <summary>Показывает свободные часы выбранного врача на выбранную дату.</summary>
+    // Показывает свободные часы выбранного врача на выбранную дату.
     private void RefreshSlots()
     {
         lstSlots.Items.Clear();

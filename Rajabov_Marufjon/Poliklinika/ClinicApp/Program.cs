@@ -1,6 +1,6 @@
 namespace ClinicApp;
 
-/// <summary>Точка входа приложения.</summary>
+// Точка входа приложения.
 internal static class Program
 {
     [STAThread]

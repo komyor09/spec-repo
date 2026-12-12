@@ -1,6 +1,6 @@
 namespace ClinicApp;
 
-/// <summary>Окно добавления и изменения пациента.</summary>
+// Окно добавления и изменения пациента.
 public partial class PatientForm : Form
 {
     private readonly ClinicService _clinic;

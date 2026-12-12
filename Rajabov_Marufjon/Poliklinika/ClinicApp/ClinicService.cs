@@ -3,14 +3,11 @@ using System.Text.Json;
 
 namespace ClinicApp;
 
-// ============================================================
-//  ЛОГИКА: что программа умеет
-// ============================================================
 
-/// <summary>
-/// Вся работа поликлиники: пациенты, врачи, запись на приём, сохранение в файл.
-/// Формы меняют данные только через этот класс.
-/// </summary>
+
+// Вся работа поликлиники: пациенты, врачи, запись на приём, сохранение в файл.
+// Формы меняют данные только через этот класс.
+
 public sealed class ClinicService
 {
     public const int FirstHour = 9;
@@ -37,10 +34,10 @@ public sealed class ClinicService
         }
     }
 
-    /// <summary>Врачи всегда одни и те же: они заданы в коде, а не в файле.</summary>
+    // Врачи всегда одни и те же: они заданы в коде, а не в файле.
     public List<Doctor> Doctors { get; }
 
-    /// <summary>Снаружи списки можно только читать (инкапсуляция).</summary>
+    // Снаружи списки можно только читать (инкапсуляция).
     public IReadOnlyList<Patient> Patients => _data.Patients;
 
     public IReadOnlyList<Appointment> Appointments => _data.Appointments;
@@ -105,7 +102,7 @@ public sealed class ClinicService
         Save();
     }
 
-    /// <summary>Свободные часы врача на выбранную дату.</summary>
+    //Свободные часы врача на выбранную дату
     public List<int> GetFreeSlots(int doctorId, DateOnly date)
     {
         if (FindDoctor(doctorId) == null)
@@ -198,7 +195,7 @@ public sealed class ClinicService
         Save();
     }
 
-    /// <summary>Сохраняет пациентов и записи в JSON-файл.</summary>
+    //Сохраняет пациентов и записи в JSON-файл.
     public void Save()
     {
         JsonSerializerOptions options = new JsonSerializerOptions
@@ -212,7 +209,7 @@ public sealed class ClinicService
         File.WriteAllText(_filePath, JsonSerializer.Serialize(_data, options));
     }
 
-    /// <summary>Читает файл при запуске. Если файла нет или он испорчен — пустая база.</summary>
+    // Читает файл при запуске. Если файла нет или он испорчен — пустая база
     private ClinicData Load()
     {
         if (!File.Exists(_filePath))
@@ -225,8 +222,9 @@ public sealed class ClinicService
             ClinicData? data = JsonSerializer.Deserialize<ClinicData>(File.ReadAllText(_filePath));
             return data ?? new ClinicData();
         }
-        catch (Exception exception) when (exception is JsonException or ArgumentException)
+        catch (Exception)
         {
+            // Файл испорчен или не подходит по формату — начинаем с пустой базы.
             return new ClinicData();
         }
     }
@@ -243,7 +241,7 @@ public sealed class ClinicService
         }
     }
 
-    /// <summary>Четыре врача. Наследование: все они — Doctor, но разных специальностей.</summary>
+    //Восемь врачей. Наследование: все они — Doctor, но разных специальностей.
     private static List<Doctor> CreateDoctors()
     {
         return new List<Doctor>
@@ -251,23 +249,45 @@ public sealed class ClinicService
             new Therapist { Id = 1, FullName = "Иванов Иван Иванович", Cabinet = 101 },
             new Surgeon { Id = 2, FullName = "Петров Пётр Петрович", Cabinet = 102 },
             new Cardiologist { Id = 3, FullName = "Сидоров Сидор Сидорович", Cabinet = 103 },
-            new Pediatrician { Id = 4, FullName = "Кузнецова Анна Сергеевна", Cabinet = 104 }
+            new Pediatrician { Id = 4, FullName = "Кузнецова Анна Сергеевна", Cabinet = 104 },
+            new Neurologist { Id = 5, FullName = "Морозова Ольга Викторовна", Cabinet = 105 },
+            new Oculist { Id = 6, FullName = "Волков Андрей Николаевич", Cabinet = 106 },
+            new LorDoctor { Id = 7, FullName = "Соколова Ирина Дмитриевна", Cabinet = 107 },
+            new Dentist { Id = 8, FullName = "Зайцев Максим Олегович", Cabinet = 108 }
         };
     }
 
-    /// <summary>Пример данных для самого первого запуска.</summary>
+    // Пример данных для самого первого запуска.
     private void AddDefaultData()
     {
         AddPatient("Александров Александр Александрович", "1234567890", new DateOnly(2000, 1, 10));
         AddPatient("Смирнова Мария Ивановна", "0987654321", new DateOnly(1990, 6, 21));
         AddPatient("Козлов Дмитрий Сергеевич", "1112223333", new DateOnly(1999, 7, 5));
         AddPatient("Васильева Елена Петровна", "4445556666", new DateOnly(1995, 12, 3));
+        AddPatient("Никитин Павел Андреевич", "9001000001", new DateOnly(1985, 3, 12));
+        AddPatient("Орлова Светлана Игоревна", "9001000002", new DateOnly(2001, 9, 30));
+        AddPatient("Фёдоров Артём Викторович", "9001000003", new DateOnly(1978, 11, 2));
+        AddPatient("Белова Наталья Сергеевна", "9001000004", new DateOnly(1993, 5, 17));
+        AddPatient("Григорьев Илья Романович", "9001000005", new DateOnly(2010, 8, 8));
+        AddPatient("Тихонова Анна Павловна", "9001000006", new DateOnly(1969, 1, 25));
 
         DateOnly tomorrow = DateOnly.FromDateTime(DateTime.Today.AddDays(1));
         Book(_data.Patients[0].Id, Doctors[0].Id, tomorrow, 9);
         Book(_data.Patients[1].Id, Doctors[2].Id, tomorrow, 10);
     }
 
-    /// <summary>Следующий свободный номер.</summary>
-    private static int NextId(IEnumerable<int> ids) => ids.DefaultIfEmpty(0).Max() + 1;
+    //Следующий свободный номер: самый большой найденный + 1.
+    private static int NextId(IEnumerable<int> ids)
+    {
+        int maxId = 0;
+        foreach (int id in ids)
+        {
+            if (id > maxId)
+            {
+                maxId = id;
+            }
+        }
+
+        return maxId + 1;
+    }
 }
