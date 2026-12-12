@@ -1,0 +1,16 @@
+<Application x:Class="PrintShop.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             StartupUri="MainWindow.xaml">
+    <!-- StartupUri — какое окно открыть при запуске программы. -->
+    <!-- Ресурсы: общий стиль для всех кнопок программы. -->
+    <Application.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="#2F5D8A"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+    </Application.Resources>
+</Application>

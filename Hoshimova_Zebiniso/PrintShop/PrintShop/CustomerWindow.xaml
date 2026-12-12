@@ -1,0 +1,21 @@
+<Window x:Class="PrintShop.CustomerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Новый клиент" Width="320" SizeToContent="Height"
+        WindowStartupLocation="CenterScreen" ResizeMode="NoResize" FontSize="14">
+    <StackPanel Margin="16">
+        <TextBlock Text="Тип клиента"/>
+        <ComboBox x:Name="TypeBox" SelectedIndex="0" Margin="0,2,0,8">
+            <ComboBoxItem Content="Физ. лицо"/>
+            <ComboBoxItem Content="Организация"/>
+        </ComboBox>
+
+        <TextBlock Text="Имя или название"/>
+        <TextBox x:Name="NameBox" Margin="0,2,0,8"/>
+
+        <TextBlock Text="Телефон"/>
+        <TextBox x:Name="PhoneBox" Margin="0,2,0,12"/>
+
+        <Button Content="Сохранить" Click="Save_Click" HorizontalAlignment="Right" Margin="0"/>
+    </StackPanel>
+</Window>
