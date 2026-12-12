@@ -5,5 +5,3 @@ obj/
 *.user
 *.suo
 .DS_Store
-*.log
-data/courses-db.json

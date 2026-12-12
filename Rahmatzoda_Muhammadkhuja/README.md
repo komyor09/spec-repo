@@ -1,60 +1,69 @@
-# Академия Вектор — Платформа онлайн-курсов (ООП на C# / .NET 8)
+# Академия Вектор — платформа онлайн-курсов (ООП на C# / .NET 8)
 
-Консольный проект по предмету **«Объектно-ориентированное программирование на C#»**, реализованный полностью на **C# 12 / .NET 8** без внешних зависимостей, без Web API и без фронтенда.
+Консольное приложение по предмету «Объектно-ориентированное программирование на C#».
+Данные хранятся в PostgreSQL через **Entity Framework Core** (провайдер Npgsql) — это единственная внешняя библиотека.
 
----
+## Запуск
 
-## Состав решения (`AcademyVector.sln`)
+Нужны .NET 8 SDK и запущенный PostgreSQL.
 
-1. **`backend/AcademyVector.Console`** — интерактивное консольное приложение (.NET 8 Console App) с кабинетами Гостя, Студента и Преподавателя, демонстрацией полиморфизма и хранением данных в JSON (`data/courses-db.json`).
-2. **`backend/AcademyVector.Tests`** — консольный проект автотестов ООП-модели, инвариантов сущностей, исключений и бизнес-логики без сторонних библиотек.
+1. Откройте `AcademyVector/Data/AcademyContext.cs` и поправьте строку подключения
+   (`Username` и `Password` — от вашего PostgreSQL):
+   ```
+   Host=localhost;Port=5432;Database=academy;Username=postgres;Password=postgres
+   ```
+2. Запустите:
+   ```bash
+   dotnet run --project AcademyVector
+   ```
 
----
+Создавать базу вручную не нужно: при первом запуске EF Core сам создаст базу `academy`
+со всеми таблицами и заполнит её демо-данными. Пункт главного меню «Сбросить базу»
+удаляет базу и создаёт её заново (у пользователя должны быть права на CREATE/DROP DATABASE —
+у `postgres` они есть).
 
-## Требования и запуск
+## Структура
 
-- Установленный **.NET 8 SDK** (`dotnet --version` показывает `8.x`), либо **Visual Studio 2022** / **JetBrains Rider**.
+```
+AcademyVector/
+├── Program.cs              — точка входа
+├── Models/                 — классы предметной области
+│   ├── People.cs           — Person (abstract) → Student, Instructor; StudyGroup
+│   ├── Activities.cs       — Activity (abstract) → Lesson, Quiz, Assignment; QuizQuestion
+│   ├── Course.cs           — Course, CourseModule
+│   ├── Learning.cs         — Enrollment, QuizResult, Homework
+│   ├── Other.cs            — Payment, Webinar, Inquiry
+│   ├── IDescribable.cs     — интерфейс «умеет описать себя»
+│   └── DomainException.cs  — ошибка бизнес-правила
+├── Data/
+│   ├── AcademyContext.cs   — DbContext (EF Core + PostgreSQL)
+│   └── SeedData.cs         — демо-данные
+├── Services/
+│   ├── StudentService.cs   — запись на курс, уроки, тесты, ДЗ
+│   └── TeacherService.cs   — курсы, проверка ДЗ, вебинары, заявки, группы
+└── UI/
+    ├── Menu.cs             — базовый класс меню
+    ├── MainMenu.cs, GuestMenu.cs, StudentMenu.cs, TeacherMenu.cs
+    └── ConsoleUi.cs        — ввод/вывод в консоли
+```
 
-### Сборка всего решения
-~~~bash
-dotnet build
-~~~
+## Где какие принципы ООП
 
-### Запуск консольного приложения
-~~~bash
-dotnet run --project backend/AcademyVector.Console
-~~~
+**Инкапсуляция.** У всех свойств сущностей `private set`. Состояние меняется только через методы,
+которые проверяют данные: `Student.AddPoints`, `Enrollment.CompleteLesson`, `Homework.Review`,
+`Payment.Confirm` и т.д. Некорректные данные сразу дают `DomainException`.
 
-### Запуск автотестов ООП
-~~~bash
-dotnet run --project backend/AcademyVector.Tests
-~~~
+**Абстракция и наследование.**
+- `Person` — абстрактный класс с общими `FullName`, `Email` и проверками; наследники `Student` и `Instructor`.
+- `Activity` — абстрактная учебная активность; наследники `Lesson`, `Quiz`, `Assignment`.
+- `Menu` — абстрактное меню: цикл, вывод пунктов и обработку ошибок пишем один раз, наследники только добавляют пункты.
 
----
+**Полиморфизм.** Абстрактные члены `Role`, `Kind`, `RewardPoints`, `Describe()` переопределяются в наследниках.
+Например, баллы за урок, тест и ДЗ считаются через один и тот же `activity.RewardPoints`, без `if`/`switch` по типу.
+Пункт меню «Демонстрация полиморфизма» складывает студентов, преподавателей, уроки, тесты, курсы и вебинары
+в один `List<IDescribable>` и вызывает у каждого `Describe()`.
 
-## Реализация принципов ООП (`backend/AcademyVector.Console/`)
+**Интерфейс.** `IDescribable` реализуют несвязанные наследованием классы (`Person`, `Activity`, `Course`, `Webinar`).
 
-### 1. Абстракция и наследование (`Domain/`)
-- `Domain/Entities/DomainEntity.cs`:
-  - `DomainEntity` — абстрактный базовый класс сущности (`Id`, `CreatedAt`, `Describe()`, `GetMetricLabel()`, `GetMetricValue()`).
-  - `UserBase : DomainEntity` — абстрактный класс пользователя (`FullName`, `Email`, `GetRoleLabel()`).
-  - `Student : UserBase`, `Instructor : UserBase`, `StudyGroup : DomainEntity`.
-- `Domain/Entities/LearningActivityBase.cs`:
-  - `LearningActivityBase : DomainEntity` — абстрактный класс учебной активности (`GetActivityKind()`, `CalculatePotentialPoints()`).
-  - Наследники: `LessonActivity`, `QuizActivity`, `AssignmentActivity`, `WebinarActivity`.
-- `Domain/Exceptions/DomainException.cs`:
-  - Иерархия доменных исключений `DomainException` -> `ValidationDomainException`, `NotFoundDomainException`, `ConflictDomainException`.
-
-### 2. Инкапсуляция (`Domain/Entities/CourseAndProgress.cs`)
-- Свойства защищены модификаторами `protected set;` / `private set;` с атрибутом `[JsonInclude]`.
-- Изменение состояния выполняется только через методы домена с проверкой инвариантов (`AssignToGroup`, `AddPoints`, `AddModule`, `UpdateContent`, `MarkLessonCompleted`, `RecordQuizResult`, `Review`, `OverlapsWith`, `Confirm`).
-
-### 3. Интерфейсы и внедрение зависимостей (`Application/Interfaces/` и `Program.cs`)
-- `ICourseDbRepository` -> `JsonCourseDbRepository` (атомарная потокобезопасная запись JSON).
-- `ISeedDataProvider` -> `SeedDataProvider` (демо-база: курсы, преподаватели, студенты, группы, вебинары, тесты).
-- `IWebinarScheduleValidator` -> `WebinarScheduleValidator` (проверка пересечения времени вебинаров).
-- `IAssessmentService` -> `AssessmentService` (прогресс, оценка тестов, генерация сертификатов).
-- `IPlatformService` -> `PlatformService`.
-
-### 4. Полиморфизм
-- В пункте меню **«4. Демонстрация ООП и полиморфизма»** (метод `PlatformService.GetOopSummaryAsync()`) объекты собираются в коллекции базовых типов `List<UserBase>` и `List<LearningActivityBase>`, после чего вызываются переопределённые методы `Describe()`, `GetMetricLabel()` и `GetMetricValue()`.
+**Наследование в базе.** EF Core сохраняет иерархии по схеме TPH: все `Person` лежат в одной таблице `People`,
+все `Activity` — в таблице `Activities`, а тип хранится в колонке `Discriminator`.
