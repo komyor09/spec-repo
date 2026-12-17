@@ -1,0 +1,49 @@
+@page
+@model TravelAgency.Web.Pages.Account.RegisterModel
+@{
+    ViewData["Title"] = "Регистрация";
+}
+<div class="auth-wrap">
+    <div class="auth-art" style="background-image:url('https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=1400&q=80')">
+        <div>
+            <span class="eyebrow mb-3">@Icons.Get("sparkles", 14) Присоединяйтесь</span>
+            <h2 class="mt-3">Тысячи туристов уже выбирают Safar для отпуска мечты</h2>
+            <p class="opacity-75 mb-0">Онлайн-бронирование, бесплатная отмена и все документы в личном кабинете.</p>
+        </div>
+    </div>
+    <div class="auth-form">
+        <div class="auth-card">
+            <h1 class="mb-1">Создайте аккаунт</h1>
+            <p class="text-muted mb-4">Уже зарегистрированы? <a href="/Account/Login">Войдите</a></p>
+            <form method="post" novalidate>
+                <div asp-validation-summary="ModelOnly" class="flash flash-error d-block"></div>
+                <div class="mb-3">
+                    <label class="form-label" asp-for="Input.FullName">Имя и фамилия</label>
+                    <input class="form-control form-control-lg" asp-for="Input.FullName" autocomplete="name" />
+                    <span asp-validation-for="Input.FullName"></span>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" asp-for="Input.Email">Email</label>
+                    <input class="form-control form-control-lg" asp-for="Input.Email" autocomplete="email" />
+                    <span asp-validation-for="Input.Email"></span>
+                </div>
+                <div class="row g-3 mb-4">
+                    <div class="col-sm-6">
+                        <label class="form-label" asp-for="Input.Password">Пароль</label>
+                        <input class="form-control form-control-lg" asp-for="Input.Password" autocomplete="new-password" />
+                        <span asp-validation-for="Input.Password"></span>
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label" asp-for="Input.ConfirmPassword">Повторите пароль</label>
+                        <input class="form-control form-control-lg" asp-for="Input.ConfirmPassword" autocomplete="new-password" />
+                        <span asp-validation-for="Input.ConfirmPassword"></span>
+                    </div>
+                </div>
+                <input type="hidden" asp-for="ReturnUrl" />
+                <div class="d-grid"><button class="btn btn-primary btn-lg" type="submit">Зарегистрироваться</button></div>
+                <p class="small text-muted mt-3 mb-0">Минимум 8 символов, хотя бы одна буква и одна цифра.</p>
+            </form>
+        </div>
+    </div>
+</div>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

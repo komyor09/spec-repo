@@ -1,4 +1,4 @@
-﻿using TravelAgency.Domain.Entities;
+using TravelAgency.Domain.Entities;
 
 namespace TravelAgency.Application.Interfaces;
 

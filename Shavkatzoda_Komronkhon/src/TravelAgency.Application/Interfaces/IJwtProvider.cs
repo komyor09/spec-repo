@@ -1,11 +1,13 @@
-﻿using TravelAgency.Domain.Entities;
+using TravelAgency.Domain.Entities;
 
 namespace TravelAgency.Application.Interfaces;
 
+public sealed record AccessToken(string Token, DateTime ExpiresAtUtc);
+
 public interface IJwtProvider
 {
-    string GenerateAccessToken(User user);
+    AccessToken GenerateAccessToken(User user);
     string GenerateRefreshToken();
-    string HashPassword(string password);
-    bool VerifyPassword(string password, string passwordHash);
+    string HashRefreshToken(string refreshToken);
+    TimeSpan RefreshTokenLifetime { get; }
 }

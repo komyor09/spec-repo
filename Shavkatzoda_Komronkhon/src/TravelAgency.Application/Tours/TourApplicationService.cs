@@ -1,5 +1,5 @@
-﻿using TravelAgency.Application.Interfaces;
-using TravelAgency.Application.Tours.DTOs;
+using TravelAgency.Application.Common;
+using TravelAgency.Application.Interfaces;
 using TravelAgency.Domain.Common;
 using TravelAgency.Domain.Entities;
 
@@ -7,73 +7,158 @@ namespace TravelAgency.Application.Tours;
 
 public interface ITourApplicationService
 {
-    Task<IReadOnlyList<TourResponse>> GetAllAsync(CancellationToken ct = default);
-    Task<Result<TourResponse>> GetByIdAsync(Guid id, CancellationToken ct = default);
-    Task<Result<Guid>> CreateAsync(CreateTourRequest request, CancellationToken ct = default);
-    Task<Result<TourResponse>> ReserveSeatsAsync(Guid tourId, int seatsCount, CancellationToken ct = default);
+    Task<Result<PagedResult<TourResponse>>> SearchAsync(TourQuery query, bool callerIsStaff, CancellationToken ct = default);
+    Task<Result<TourResponse>> GetByIdAsync(Guid id, bool callerIsStaff, CancellationToken ct = default);
+    Task<IReadOnlyList<string>> GetDestinationsAsync(CancellationToken ct = default);
+    Task<Result<TourResponse>> CreateAsync(CreateTourRequest request, CancellationToken ct = default);
+    Task<Result<TourResponse>> UpdateAsync(Guid id, UpdateTourRequest request, CancellationToken ct = default);
+    Task<Result<TourResponse>> SetActiveAsync(Guid id, bool isActive, CancellationToken ct = default);
 }
 
-public sealed class TourApplicationService(ITourRepository tourRepository) : ITourApplicationService
+public sealed class TourApplicationService(
+    ITourRepository tourRepository,
+    TimeProvider timeProvider) : ITourApplicationService
 {
-    public async Task<IReadOnlyList<TourResponse>> GetAllAsync(CancellationToken ct = default)
+    public async Task<Result<PagedResult<TourResponse>>> SearchAsync(
+        TourQuery query,
+        bool callerIsStaff,
+        CancellationToken ct = default)
     {
-        var tours = await tourRepository.GetAllAsync(ct);
-        return tours.Select(MapToResponse).ToList();
+        if (query.MinPrice < 0 || query.MaxPrice < 0)
+            return Error.Validation("Tour.InvalidPriceRange", "Цена в фильтре не может быть отрицательной.");
+
+        if (query.MinPrice > query.MaxPrice)
+            return Error.Validation("Tour.InvalidPriceRange", "Минимальная цена не может быть больше максимальной.");
+
+        if (query.StartFrom > query.StartTo)
+            return Error.Validation("Tour.InvalidDateRange", "Дата «с» не может быть позже даты «по».");
+
+        if (!Enum.IsDefined(query.SortBy))
+            return Error.Validation("Tour.InvalidSort", "Неизвестный способ сортировки.");
+
+        var (page, pageSize) = Paging.Normalize(query.Page, query.PageSize);
+
+        // Неактивные и прошедшие туры видят только сотрудники агентства.
+        var includeInactive = callerIsStaff && query.IncludeInactive;
+        var includePast = callerIsStaff && query.IncludePast;
+
+        var criteria = new TourSearchCriteria(
+            Search: Clean(query.Search),
+            Destination: Clean(query.Destination),
+            MinPrice: query.MinPrice,
+            MaxPrice: query.MaxPrice,
+            StartFrom: query.StartFrom,
+            StartTo: query.StartTo,
+            MinSeats: query.MinSeats is > 0 ? query.MinSeats : null,
+            IncludeInactive: includeInactive,
+            NotStartedBeforeUtc: includePast ? null : timeProvider.GetUtcNow().UtcDateTime,
+            SortBy: query.SortBy,
+            Page: page,
+            PageSize: pageSize);
+
+        var tours = await tourRepository.SearchAsync(criteria, ct);
+        return tours.Map(ToResponse);
     }
 
-    public async Task<Result<TourResponse>> GetByIdAsync(Guid id, CancellationToken ct = default)
+    public async Task<Result<TourResponse>> GetByIdAsync(Guid id, bool callerIsStaff, CancellationToken ct = default)
     {
         var tour = await tourRepository.GetByIdAsync(id, ct);
 
-        if (tour is null)
-            return Result.Failure<TourResponse>(
-                Error.NotFound("Tour.NotFound", $"Тур с ID '{id}' не найден."));
+        if (tour is null || (!tour.IsActive && !callerIsStaff))
+            return NotFound(id);
 
-        return Result.Success(MapToResponse(tour));
+        return ToResponse(tour);
     }
 
-    public async Task<Result<Guid>> CreateAsync(CreateTourRequest request, CancellationToken ct = default)
+    public Task<IReadOnlyList<string>> GetDestinationsAsync(CancellationToken ct = default) =>
+        tourRepository.GetDestinationsAsync(ct);
+
+    public async Task<Result<TourResponse>> CreateAsync(CreateTourRequest request, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(request.Title) || string.IsNullOrWhiteSpace(request.Destination))
-            return Result.Failure<Guid>(
-                Error.Validation("Tour.EmptyFields", "Название и направление тура обязательны для заполнения."));
-
-        if (request.Price <= 0)
-            return Result.Failure<Guid>(
-                Error.Validation("Tour.InvalidPrice", "Цена тура должна быть строго больше нуля."));
-
-        if (request.StartDate >= request.EndDate)
-            return Result.Failure<Guid>(
-                Error.Validation("Tour.InvalidDates", "Дата начала тура должна быть раньше даты окончания."));
-
-        var tour = new Tour(
+        var tourResult = Tour.Create(
             request.Title,
             request.Destination,
             request.Price,
             request.AvailableSeats,
             request.StartDate,
-            request.EndDate);
+            request.EndDate,
+            request.Description,
+            request.ImageUrl);
 
-        await tourRepository.AddAsync(tour, ct);
-        return Result.Success(tour.Id);
+        if (tourResult.IsFailure)
+            return tourResult.Error;
+
+        await tourRepository.AddAsync(tourResult.Value, ct);
+        return ToResponse(tourResult.Value);
     }
 
-    public async Task<Result<TourResponse>> ReserveSeatsAsync(Guid tourId, int seatsCount, CancellationToken ct = default)
+    public async Task<Result<TourResponse>> UpdateAsync(Guid id, UpdateTourRequest request, CancellationToken ct = default)
     {
-        var tour = await tourRepository.GetByIdAsync(tourId, ct);
+        var tour = await tourRepository.GetByIdAsync(id, ct);
         if (tour is null)
-            return Result.Failure<TourResponse>(
-                Error.NotFound("Tour.NotFound", $"Тур с ID '{tourId}' не найден."));
+            return NotFound(id);
 
-        var reserveResult = tour.ReserveSeats(seatsCount);
+        var update = tour.Update(
+            request.Title,
+            request.Destination,
+            request.Price,
+            request.AvailableSeats,
+            request.StartDate,
+            request.EndDate,
+            request.Description,
+            request.ImageUrl);
 
-        if (reserveResult.IsFailure)
-            return Result.Failure<TourResponse>(reserveResult.Error);
+        if (update.IsFailure)
+            return update.Error;
 
-        await tourRepository.UpdateAsync(tour, ct);
-        return Result.Success(MapToResponse(tour));
+        return await SaveAsync(tour, ct);
     }
 
-    private static TourResponse MapToResponse(Tour t) =>
-        new(t.Id, t.Title, t.Destination, t.Price, t.AvailableSeats, t.StartDate, t.EndDate, t.IsActive);
+    public async Task<Result<TourResponse>> SetActiveAsync(Guid id, bool isActive, CancellationToken ct = default)
+    {
+        var tour = await tourRepository.GetByIdAsync(id, ct);
+        if (tour is null)
+            return NotFound(id);
+
+        if (isActive)
+            tour.Activate();
+        else
+            tour.Deactivate();
+
+        return await SaveAsync(tour, ct);
+    }
+
+    internal static TourResponse ToResponse(Tour t) =>
+        new(
+            t.Id,
+            t.Title,
+            t.Destination,
+            t.Description,
+            t.ImageUrl,
+            t.Price,
+            t.AvailableSeats,
+            t.StartDate,
+            t.EndDate,
+            t.DurationDays,
+            t.IsActive,
+            Math.Round(t.AverageRating, 2),
+            t.ReviewsCount);
+
+    private async Task<Result<TourResponse>> SaveAsync(Tour tour, CancellationToken ct)
+    {
+        try
+        {
+            await tourRepository.UpdateAsync(tour, ct);
+        }
+        catch (ConcurrencyConflictException)
+        {
+            return Error.Conflict("Tour.ConcurrencyConflict", "Тур был изменён другим пользователем. Обновите страницу и повторите попытку.");
+        }
+
+        return ToResponse(tour);
+    }
+
+    private static Error NotFound(Guid id) => Error.NotFound("Tour.NotFound", $"Тур с ID '{id}' не найден.");
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

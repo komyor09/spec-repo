@@ -1,4 +1,4 @@
-﻿namespace TravelAgency.Application.Interfaces;
+namespace TravelAgency.Application.Interfaces;
 
 public interface IEventBus
 {

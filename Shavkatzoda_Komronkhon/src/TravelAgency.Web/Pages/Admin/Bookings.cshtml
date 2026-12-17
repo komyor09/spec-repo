@@ -1,0 +1,83 @@
+@page
+@model TravelAgency.Web.Pages.Admin.BookingsModel
+@{
+    ViewData["Title"] = "Бронирования";
+}
+<div class="container-xl">
+    <div class="admin-shell">
+        <partial name="_AdminNav" model="@("bookings")" />
+        <div>
+            <div class="mb-4">
+                <div class="kicker">Панель управления</div>
+                <h1 class="h2 mb-0">Бронирования</h1>
+            </div>
+            <partial name="_Flash" />
+
+            <div class="table-card">
+                <div class="table-toolbar">
+                    <div class="d-flex gap-2 flex-wrap">
+                        <a class="chip @(Model.Status is null ? "chip-dark" : "")" href="/Admin/Bookings?q=@Model.Q">Все</a>
+                        @foreach (var s in BookingsModel.Statuses)
+                        {
+                            <a class="chip @(Model.Status == s ? "chip-dark" : "")" href="/Admin/Bookings?status=@s&q=@Model.Q">@Display.BookingStatus(s).Text</a>
+                        }
+                    </div>
+                    <form method="get" class="input-icon" style="min-width:260px">
+                        @Icons.Get("search", 18)
+                        <input type="hidden" name="status" value="@Model.Status" />
+                        <input class="form-control" name="q" value="@Model.Q" placeholder="Имя, email или тур" />
+                    </form>
+                </div>
+
+                @if (Model.LoadError is not null)
+                {
+                    <p class="text-danger p-4 mb-0">@Model.LoadError</p>
+                }
+                else if (Model.Result.Items.Count == 0)
+                {
+                    <p class="text-muted p-4 mb-0">Ничего не найдено.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table">
+                            <thead><tr><th>Клиент</th><th>Тур</th><th class="text-end">Мест</th><th class="text-end">Сумма</th><th>Статус</th><th></th></tr></thead>
+                            <tbody>
+                                @foreach (var b in Model.Result.Items)
+                                {
+                                    var (text, css) = Display.BookingStatus(b.Status);
+                                    var started = b.TourStartDate is { } start && start <= DateTime.UtcNow;
+                                    <tr>
+                                        <td><a class="cell-title" href="/Bookings/Details/@b.Id">@b.CustomerName</a><div class="cell-sub">@b.CustomerEmail</div></td>
+                                        <td><div class="cell-title">@b.TourTitle</div><div class="cell-sub">@Display.DateRange(b.TourStartDate, b.TourEndDate)</div></td>
+                                        <td class="text-end">@b.SeatsCount</td>
+                                        <td class="text-end fw-semibold">@Display.Price(b.TotalPrice)</td>
+                                        <td><span class="status @css">@text</span></td>
+                                        <td class="text-end text-nowrap">
+                                            @if (b.Status == "Pending")
+                                            {
+                                                <form method="post" asp-page-handler="Confirm" asp-route-id="@b.Id" asp-route-status="@Model.Status" asp-route-q="@Model.Q" asp-route-p="@Model.PageNumber" class="d-inline">
+                                                    <button class="btn btn-sm btn-success-soft" type="submit" title="Подтвердить">@Icons.Get("check", 16)</button>
+                                                </form>
+                                            }
+                                            @if (b.Status != "Cancelled" && !started)
+                                            {
+                                                <form method="post" asp-page-handler="Cancel" asp-route-id="@b.Id" asp-route-status="@Model.Status" asp-route-q="@Model.Q" asp-route-p="@Model.PageNumber" class="d-inline" data-confirm="Отменить бронь @b.CustomerName?">
+                                                    <button class="btn btn-sm btn-ghost text-danger" type="submit" title="Отменить">@Icons.Get("x", 16)</button>
+                                                </form>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <span class="cell-sub">Всего: @Model.Result.TotalCount</span>
+                        <partial name="_Pager" model="@(new PagerModel(Model.Result.Page, Model.Result.TotalPages, "/Admin/Bookings", Model.RouteValues))" />
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>

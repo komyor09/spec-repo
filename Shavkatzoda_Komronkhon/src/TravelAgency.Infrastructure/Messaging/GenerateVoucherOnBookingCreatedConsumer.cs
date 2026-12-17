@@ -1,39 +1,31 @@
-﻿using MassTransit;
+using MassTransit;
 using Microsoft.Extensions.Logging;
 using TravelAgency.Application.Bookings;
 using TravelAgency.Application.Documents;
 
 namespace TravelAgency.Infrastructure.Messaging;
 
+/// <summary>Фоновая генерация PDF-ваучера после создания брони.</summary>
 public sealed class GenerateVoucherOnBookingCreatedConsumer(
-    IDocubinetApplicationService docubinetService,
+    IDocumentApplicationService documentService,
     ILogger<GenerateVoucherOnBookingCreatedConsumer> logger) : IConsumer<BookingCreatedEvent>
 {
     public async Task Consume(ConsumeContext<BookingCreatedEvent> context)
     {
         var message = context.Message;
+        logger.LogInformation("Генерация PDF-ваучера для брони {BookingId}", message.BookingId);
 
-        logger.LogInformation(
-            "[RabbitMQ Consumer] Получено событие BookingCreatedEvent для брони {BookingId}. Начинаем фоновую генерацию PDF-ваучера...",
-            message.BookingId);
-
-        var result = await docubinetService.GenerateBookingVoucherAsync(
-            message.BookingId,
-            context.CancellationToken);
-
+        var result = await documentService.GenerateBookingVoucherAsync(message.BookingId, context.CancellationToken);
         if (result.IsFailure)
         {
             logger.LogError(
-                "[RabbitMQ Consumer] Не удалось сгенерировать ваучер для брони {BookingId}: {ErrorCode} - {ErrorMessage}",
+                "Не удалось сгенерировать ваучер для брони {BookingId}: {ErrorCode} — {ErrorMessage}",
                 message.BookingId,
                 result.Error.Code,
                 result.Error.Description);
-
             return;
         }
 
-        logger.LogInformation(
-            "[RabbitMQ Consumer] PDF-ваучер успешно создан в фоне! DocumentId: {DocumentId}",
-            result.Value.Id);
+        logger.LogInformation("PDF-ваучер {DocumentId} для брони {BookingId} создан", result.Value.Id, message.BookingId);
     }
 }

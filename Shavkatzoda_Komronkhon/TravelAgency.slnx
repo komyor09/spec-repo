@@ -6,8 +6,10 @@
     <Project Path="src/TravelAgency.Gateway/TravelAgency.Gateway.csproj" />
     <Project Path="src/TravelAgency.Infrastructure/TravelAgency.Infrastructure.csproj" />
     <Project Path="src/TravelAgency.Notifications.Worker/TravelAgency.Notifications.Worker.csproj" />
+    <Project Path="src/TravelAgency.Web/TravelAgency.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/TravelAgency.IntegrationTests/TravelAgency.IntegrationTests.csproj" />
     <Project Path="tests/TravelAgency.UnitTests/TravelAgency.UnitTests.csproj" />
   </Folder>
 </Solution>

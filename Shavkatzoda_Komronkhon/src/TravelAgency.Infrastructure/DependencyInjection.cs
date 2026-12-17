@@ -1,76 +1,105 @@
-﻿using Microsoft.EntityFrameworkCore;
+using MassTransit;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using TravelAgency.Application.Bookings;
-using TravelAgency.Application.Common.Diagnostics;
-using TravelAgency.Application.Documents;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using StackExchange.Redis;
 using TravelAgency.Application.Interfaces;
 using TravelAgency.Infrastructure.Authentication;
 using TravelAgency.Infrastructure.Documents;
+using TravelAgency.Infrastructure.Messaging;
 using TravelAgency.Infrastructure.Persistence;
+using TravelAgency.Infrastructure.Persistence.Seeding;
 using TravelAgency.Infrastructure.Repositories;
 using TravelAgency.Infrastructure.Storage;
-using TravelAgency.Infrastructure.Messaging;
-using MassTransit;
 
 namespace TravelAgency.Infrastructure;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddInfrastructure(
-        this IServiceCollection services,
-        IConfiguration configuration)
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
+        services.TryAddSingleton(TimeProvider.System);
+
         services.AddDbContext<TravelAgencyDbContext>(options =>
             options.UseSqlServer(
                 configuration.GetConnectionString("DefaultConnection"),
-                b => b.MigrationsAssembly(typeof(TravelAgencyDbContext).Assembly.FullName)));
+                sql => sql.EnableRetryOnFailure(maxRetryCount: 3)));
 
-        
-        services.AddScoped<ITourRepository, TourRepository>();
-        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddOptions<SeedSettings>().Bind(configuration.GetSection(SeedSettings.SectionName));
+
+        services.AddOptions<JwtSettings>()
+            .Bind(configuration.GetSection(JwtSettings.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
         services.AddSingleton<IJwtProvider, JwtProvider>();
-        services.AddScoped<IBookingRepository, BookingRepository>();
-        services.AddScoped<IDocumentRepository, DocumentRepository>();
+        services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
 
-        services.AddScoped<IBookingApplicationService, BookingApplicationService>();
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IBookingRepository, BookingRepository>();
+        services.AddScoped<IReviewRepository, ReviewRepository>();
+        services.AddScoped<IDocumentRepository, DocumentRepository>();
+        services.AddScoped<TourRepository>();
+        services.AddScoped<ITourRepository, CachedTourRepository>();
+
         services.AddSingleton<IFileStorageService, LocalObjectStorageService>();
         services.AddSingleton<IVoucherPdfGenerator, QuestPdfVoucherGenerator>();
-        services.AddScoped<IDocubinetApplicationService, DocubinetApplicationService>();
+
+        AddDistributedCache(services, configuration);
+        AddMessaging(services, configuration);
+
+        return services;
+    }
+
+    private static void AddDistributedCache(IServiceCollection services, IConfiguration configuration)
+    {
+        var redisConnection = configuration.GetConnectionString("Redis");
+        if (string.IsNullOrWhiteSpace(redisConnection))
+        {
+            // Без Redis используем кеш в памяти процесса — удобно для локальной разработки и тестов.
+            services.AddDistributedMemoryCache();
+            return;
+        }
 
         services.AddStackExchangeRedisCache(options =>
         {
-            options.Configuration = configuration.GetConnectionString("Redis") ?? "localhost:6379";
+            var redisOptions = ConfigurationOptions.Parse(redisConnection);
+            redisOptions.AbortOnConnectFail = false;
+            redisOptions.ConnectTimeout = 2000;
+            redisOptions.SyncTimeout = 2000;
+            options.ConfigurationOptions = redisOptions;
             options.InstanceName = "TravelAgency:";
         });
-        services.AddScoped<TourRepository>();
-        services.AddScoped<ITourRepository, CachedTourRepository>();
-        services.AddSingleton<TravelAgencyMetrics>();
+    }
+
+    private static void AddMessaging(IServiceCollection services, IConfiguration configuration)
+    {
+        var settings = configuration.GetSection(MessagingSettings.SectionName).Get<MessagingSettings>() ?? new MessagingSettings();
 
         services.AddScoped<IEventBus, MassTransitEventBus>();
-
-        services.AddMassTransit(busConfigurator =>
+        services.AddMassTransit(bus =>
         {
-            busConfigurator.SetKebabCaseEndpointNameFormatter();
+            bus.SetKebabCaseEndpointNameFormatter();
+            bus.AddConsumer<GenerateVoucherOnBookingCreatedConsumer>();
 
-            busConfigurator.AddConsumer<GenerateVoucherOnBookingCreatedConsumer>();
-
-            busConfigurator.UsingRabbitMq((context, cfg) =>
+            if (settings.UseInMemory)
             {
-                var rabbitHost = configuration["RabbitMq:Host"] ?? "localhost";
-                var rabbitUser = configuration["RabbitMq:Username"] ?? "admin";
-                var rabbitPass = configuration["RabbitMq:Password"] ?? "admin";
+                bus.UsingInMemory((context, cfg) => cfg.ConfigureEndpoints(context));
+                return;
+            }
 
-                cfg.Host(rabbitHost, "/", h =>
+            bus.UsingRabbitMq((context, cfg) =>
+            {
+                cfg.Host(settings.Host, settings.VirtualHost, h =>
                 {
-                    h.Username(rabbitUser);
-                    h.Password(rabbitPass);
+                    h.Username(settings.Username);
+                    h.Password(settings.Password);
                 });
                 cfg.UseMessageRetry(r => r.Interval(3, TimeSpan.FromSeconds(2)));
                 cfg.ConfigureEndpoints(context);
             });
         });
-
-        return services;
     }
 }

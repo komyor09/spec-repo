@@ -1,0 +1,9 @@
+@model (string? ImageUrl, string Title, string Destination)
+@{
+    var hasImage = !string.IsNullOrWhiteSpace(Model.ImageUrl);
+}
+<div class="placeholder-art" style="background:@Display.PlaceholderGradient(Model.Destination)">@(Model.Destination.Length > 0 ? Model.Destination[0].ToString() : "S")</div>
+@if (hasImage)
+{
+    <img src="@Model.ImageUrl" alt="@Model.Title" loading="lazy" data-fallback style="position:relative" />
+}

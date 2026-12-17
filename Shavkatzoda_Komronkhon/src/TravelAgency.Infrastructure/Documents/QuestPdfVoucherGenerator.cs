@@ -3,6 +3,7 @@ using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
 using TravelAgency.Application.Interfaces;
 using TravelAgency.Domain.Entities;
+using TravelAgency.Domain.Enums;
 
 namespace TravelAgency.Infrastructure.Documents;
 
@@ -34,7 +35,7 @@ public sealed class QuestPdfVoucherGenerator : IVoucherPdfGenerator
                     row.ConstantItem(140).AlignRight().Column(col =>
                     {
                         col.Item().Text($"ВАУЧЕР #{booking.Id.ToString()[..8].ToUpperInvariant()}").Bold();
-                        col.Item().Text($"Статус: {booking.Status}").FontColor(Colors.Green.Darken2);
+                        col.Item().Text($"Статус: {StatusText(booking.Status)}").FontColor(Colors.Green.Darken2);
                     });
                 });
 
@@ -68,4 +69,12 @@ public sealed class QuestPdfVoucherGenerator : IVoucherPdfGenerator
 
         return document.GeneratePdf();
     }
+
+    private static string StatusText(BookingStatus status) => status switch
+    {
+        BookingStatus.Pending => "ожидает подтверждения",
+        BookingStatus.Confirmed => "подтверждена",
+        BookingStatus.Cancelled => "отменена",
+        _ => status.ToString()
+    };
 }

@@ -1,4 +1,4 @@
-﻿using Asp.Versioning;
+using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TravelAgency.Application.Documents;
@@ -7,43 +7,46 @@ namespace TravelAgency.Api.Controllers;
 
 [ApiVersion(1.0)]
 [Authorize]
-public sealed class DocumentsController(IDocubinetApplicationService docubinetService) : ApiControllerBase
+public sealed class DocumentsController(IDocumentApplicationService documentService) : ApiControllerBase
 {
-    [HttpPost("bookings/{bookingId:guid}/generate-voucher")]
-    public async Task<IActionResult> GenerateVoucher(Guid bookingId, CancellationToken ct)
-    {
-        var result = await docubinetService.GenerateBookingVoucherAsync(bookingId, ct);
-        return result.IsSuccess ? Ok(result.Value) : Problem(result.Error);
-    }
+    private const long MaxRequestSize = DocumentApplicationService.MaxUploadSizeBytes + 64 * 1024;
 
-    [HttpPost("upload")]
+    [HttpPost("bookings/{bookingId:guid}/generate-voucher")]
+    [ProducesResponseType<DocumentMetadataResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> GenerateVoucher(Guid bookingId, CancellationToken ct) =>
+        FromResult(await documentService.GenerateBookingVoucherAsync(bookingId, CurrentUser, ct));
+
+    /// <summary>Загрузка документа (PDF/JPG/PNG до 10 МБ) к брони.</summary>
+    [HttpPost("bookings/{bookingId:guid}/upload")]
     [Consumes("multipart/form-data")]
+    [RequestSizeLimit(MaxRequestSize)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxRequestSize)]
+    [ProducesResponseType<DocumentMetadataResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Upload(
-        IFormFile file,
-        [FromQuery] Guid? bookingId,
-        [FromQuery] string category = "PassportScan",
-        CancellationToken ct = default)
+        Guid bookingId,
+        IFormFile? file,
+        [FromQuery] string? category,
+        CancellationToken ct)
     {
         if (file is null || file.Length == 0)
-            return BadRequest("Файл не выбран или пуст.");
+            return Problem(Domain.Common.Error.Validation("Document.Empty", "Файл не выбран или пуст."));
 
         await using var stream = file.OpenReadStream();
-        var result = await docubinetService.UploadDocumentAsync(
-            bookingId,
-            stream,
-            file.FileName,
-            file.ContentType,
-            category,
-            ct);
-
-        return result.IsSuccess ? Ok(result.Value) : Problem(result.Error);
+        var command = new UploadDocumentCommand(bookingId, stream, file.Length, file.FileName, file.ContentType, category);
+        return FromResult(await documentService.UploadDocumentAsync(command, CurrentUser, ct));
     }
 
     [HttpGet("{documentId:guid}/download")]
+    [Produces("application/octet-stream", "application/json")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Download(Guid documentId, CancellationToken ct)
     {
-        var result = await docubinetService.DownloadDocumentAsync(documentId, ct);
-
+        var result = await documentService.DownloadDocumentAsync(documentId, CurrentUser, ct);
         if (result.IsFailure)
             return Problem(result.Error);
 
@@ -51,9 +54,8 @@ public sealed class DocumentsController(IDocubinetApplicationService docubinetSe
     }
 
     [HttpGet("bookings/{bookingId:guid}")]
-    public async Task<IActionResult> GetByBooking(Guid bookingId, CancellationToken ct)
-    {
-        var docs = await docubinetService.GetBookingDocumentsAsync(bookingId, ct);
-        return Ok(docs);
-    }
+    [ProducesResponseType<IReadOnlyList<DocumentMetadataResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetByBooking(Guid bookingId, CancellationToken ct) =>
+        FromResult(await documentService.GetBookingDocumentsAsync(bookingId, CurrentUser, ct));
 }

@@ -1,0 +1,16 @@
+@model string
+@{
+    string Css(string key) => key == Model ? "active" : "";
+}
+<nav class="admin-nav" aria-label="Панель управления">
+    <div class="title">Управление</div>
+    <a class="@Css("dashboard")" href="/Admin">@Icons.Get("chart", 18) Обзор</a>
+    <a class="@Css("bookings")" href="/Admin/Bookings">@Icons.Get("ticket", 18) Бронирования</a>
+    <a class="@Css("tours")" href="/Admin/Tours">@Icons.Get("map", 18) Туры</a>
+    @if (User.IsInRole("Admin"))
+    {
+        <a class="@Css("users")" href="/Admin/Users">@Icons.Get("users", 18) Пользователи</a>
+    }
+    <div class="title mt-2">Сайт</div>
+    <a href="/Tours">@Icons.Get("globe", 18) Открыть каталог</a>
+</nav>

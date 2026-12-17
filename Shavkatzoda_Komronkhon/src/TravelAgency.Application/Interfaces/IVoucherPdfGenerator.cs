@@ -1,7 +1,6 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
 using TravelAgency.Domain.Entities;
+
+namespace TravelAgency.Application.Interfaces;
 
 public interface IVoucherPdfGenerator
 {

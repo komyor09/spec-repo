@@ -1,78 +1,102 @@
-﻿using TravelAgency.Domain.Common;
+using TravelAgency.Domain.Common;
 using TravelAgency.Domain.Enums;
 
 namespace TravelAgency.Domain.Entities;
 
 public sealed class Booking : BaseEntity
 {
+    public const int CustomerNameMaxLength = 150;
+    public const int MaxSeatsPerBooking = 20;
+
+    private Booking() { }
+
     public Guid TourId { get; private set; }
+    public Guid? UserId { get; private set; }
     public string CustomerName { get; private set; } = string.Empty;
     public string CustomerEmail { get; private set; } = string.Empty;
     public int SeatsCount { get; private set; }
     public decimal TotalPrice { get; private set; }
     public BookingStatus Status { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
+    public DateTime? CancelledAtUtc { get; private set; }
 
     public Tour? Tour { get; private set; }
 
-    private Booking() { }
-
-    private Booking(
-        Guid tourId,
+    public static Result<Booking> Create(
+        Tour tour,
+        Guid? userId,
         string customerName,
         string customerEmail,
         int seatsCount,
-        decimal totalPrice)
+        DateTime utcNow)
     {
-        TourId = tourId;
-        CustomerName = customerName;
-        CustomerEmail = customerEmail;
-        SeatsCount = seatsCount;
-        TotalPrice = totalPrice;
-        Status = BookingStatus.Pending;
-        CreatedAtUtc = DateTime.UtcNow;
-    }
+        if (string.IsNullOrWhiteSpace(customerName) || customerName.Trim().Length > CustomerNameMaxLength)
+            return Error.Validation("Booking.InvalidCustomer", $"Имя туриста обязательно и не длиннее {CustomerNameMaxLength} символов.");
 
-    public static Result<Booking> Create(
-        Tour tour,
-        string customerName,
-        string customerEmail,
-        int seatsCount)
-    {
-        if (string.IsNullOrWhiteSpace(customerName))
-            return Result.Failure<Booking>(Error.Validation("Booking.InvalidCustomer", "Имя туриста обязательно."));
+        if (!EmailAddress.IsValid(customerEmail))
+            return Error.Validation("Booking.InvalidEmail", "Указан некорректный Email туриста.");
 
-        if (string.IsNullOrWhiteSpace(customerEmail) || !customerEmail.Contains('@'))
-            return Result.Failure<Booking>(Error.Validation("Booking.InvalidEmail", "Указан некорректный Email туриста."));
+        if (seatsCount > MaxSeatsPerBooking)
+            return Error.Validation("Booking.TooManySeats", $"За одно бронирование можно забронировать не более {MaxSeatsPerBooking} мест.");
+
+        if (tour.HasStarted(utcNow))
+            return Error.Conflict("Booking.TourAlreadyStarted", "Нельзя забронировать тур, который уже начался.");
 
         var reserveResult = tour.ReserveSeats(seatsCount);
         if (reserveResult.IsFailure)
+            return reserveResult.Error;
+
+        return new Booking
         {
-            return Result.Failure<Booking>(reserveResult.Error);
-        }
-
-        var totalPrice = tour.Price * seatsCount;
-        var booking = new Booking(tour.Id, customerName, customerEmail, seatsCount, totalPrice);
-
-        return Result.Success(booking);
+            TourId = tour.Id,
+            Tour = tour,
+            UserId = userId,
+            CustomerName = customerName.Trim(),
+            CustomerEmail = EmailAddress.Normalize(customerEmail),
+            SeatsCount = seatsCount,
+            TotalPrice = tour.Price * seatsCount,
+            Status = BookingStatus.Pending,
+            CreatedAtUtc = utcNow
+        };
     }
 
     public Result Confirm()
     {
-        if (Status == BookingStatus.Cancelled)
-            return Result.Failure(Error.Conflict("Booking.AlreadyCancelled", "Нельзя подтвердить отменённую бронь."));
+        return Status switch
+        {
+            BookingStatus.Cancelled => Error.Conflict("Booking.AlreadyCancelled", "Нельзя подтвердить отменённую бронь."),
+            BookingStatus.Confirmed => Error.Conflict("Booking.AlreadyConfirmed", "Бронь уже подтверждена."),
+            _ => SetStatus(BookingStatus.Confirmed)
+        };
+    }
 
-        Status = BookingStatus.Confirmed;
+    public Result Cancel(Tour tour, DateTime utcNow)
+    {
+        if (tour.Id != TourId)
+            throw new ArgumentException("Передан тур, не относящийся к этой брони.", nameof(tour));
+
+        if (Status == BookingStatus.Cancelled)
+            return Error.Conflict("Booking.AlreadyCancelled", "Бронь уже была отменена ранее.");
+
+        if (tour.HasStarted(utcNow))
+            return Error.Conflict("Booking.TourAlreadyStarted", "Нельзя отменить бронь тура, который уже начался.");
+
+        var release = tour.ReleaseSeats(SeatsCount);
+        if (release.IsFailure)
+            return release;
+
+        Status = BookingStatus.Cancelled;
+        CancelledAtUtc = utcNow;
         return Result.Success();
     }
 
-    public Result Cancel(Tour tour)
-    {
-        if (Status == BookingStatus.Cancelled)
-            return Result.Failure(Error.Conflict("Booking.AlreadyCancelled", "Бронь уже была отменена ранее."));
+    public bool BelongsTo(Guid userId, string email) =>
+        (UserId.HasValue && UserId.Value == userId)
+        || string.Equals(CustomerEmail, EmailAddress.Normalize(email), StringComparison.Ordinal);
 
-        Status = BookingStatus.Cancelled;
-        tour.IncreaseSeats(SeatsCount);
+    private Result SetStatus(BookingStatus status)
+    {
+        Status = status;
         return Result.Success();
     }
 }

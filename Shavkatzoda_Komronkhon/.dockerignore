@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+**/App_Data/
+**/*.user
+.git/
+.github/
+.vs/
+.idea/
+tests/
+global.json

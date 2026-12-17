@@ -1,0 +1,119 @@
+@page
+@model TravelAgency.Web.Pages.Tours.IndexModel
+@{
+    ViewData["Title"] = "Каталог туров";
+}
+
+<div class="page-header">
+    <div class="container-xl">
+        <div class="breadcrumbs"><a href="/">Главная</a> @Icons.Get("chevron-right", 14) <span>Туры</span></div>
+        <h1>Каталог туров</h1>
+        <p>Выберите направление, даты и бюджет — мы покажем лучшие предложения.</p>
+    </div>
+</div>
+
+<div class="container-xl py-4">
+    <partial name="_Flash" />
+    <div class="row g-4">
+        <aside class="col-lg-3">
+            <form class="filters" method="get" id="filters">
+                <h3>@Icons.Get("settings") Фильтры</h3>
+                <div class="mb-3">
+                    <label class="form-label" for="q">Поиск</label>
+                    <div class="input-icon">@Icons.Get("search")<input id="q" name="q" value="@Model.Search" class="form-control" placeholder="Название, страна…" /></div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="destination">Направление</label>
+                    <select id="destination" name="destination" class="form-select">
+                        <option value="">Все направления</option>
+                        @foreach (var d in Model.Destinations)
+                        {
+                            <option value="@d" selected="@(d == Model.Destination)">@d</option>
+                        }
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Цена за туриста, $</label>
+                    <div class="d-flex gap-2">
+                        <input name="minPrice" type="number" min="0" step="50" value="@Model.MinPrice" class="form-control" placeholder="от" aria-label="Цена от" />
+                        <input name="maxPrice" type="number" min="0" step="50" value="@Model.MaxPrice" class="form-control" placeholder="до" aria-label="Цена до" />
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Дата начала</label>
+                    <div class="d-grid gap-2">
+                        <input name="from" type="date" value="@Model.From?.ToString("yyyy-MM-dd")" class="form-control" aria-label="С" />
+                        <input name="to" type="date" value="@Model.To?.ToString("yyyy-MM-dd")" class="form-control" aria-label="По" />
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <label class="form-label" for="guests">Туристов</label>
+                    <select id="guests" name="guests" class="form-select">
+                        @for (var i = 1; i <= 8; i++)
+                        {
+                            <option value="@i" selected="@(i == (Model.Guests ?? 1))">@i</option>
+                        }
+                    </select>
+                </div>
+                <input type="hidden" name="sortBy" value="@Model.SortBy" />
+                <div class="d-grid gap-2">
+                    <button class="btn btn-primary" type="submit">Показать туры</button>
+                    @if (Model.HasFilters)
+                    {
+                        <a class="btn btn-ghost" href="/Tours">Сбросить фильтры</a>
+                    }
+                </div>
+            </form>
+        </aside>
+
+        <div class="col-lg-9">
+            @if (Model.Error is not null)
+            {
+                <div class="flash flash-error">@Icons.Get("x", 20)<span>@Model.Error</span></div>
+            }
+
+            <div class="results-bar">
+                <div class="count">Найдено: <strong>@Display.Plural(Model.Result.TotalCount, "тур", "тура", "туров")</strong></div>
+                <form method="get" class="d-flex align-items-center gap-2">
+                    @foreach (var kv in Model.RouteValues().Where(kv => kv.Key != "sortBy" && !string.IsNullOrEmpty(kv.Value)))
+                    {
+                        <input type="hidden" name="@kv.Key" value="@kv.Value" />
+                    }
+                    <label class="small text-muted text-nowrap" for="sort">Сортировка</label>
+                    <select id="sort" name="sortBy" class="form-select form-select-sm" data-autosubmit>
+                        @foreach (var (value, text) in TravelAgency.Web.Pages.Tours.IndexModel.SortOptions)
+                        {
+                            <option value="@value" selected="@(value == Model.SortBy)">@text</option>
+                        }
+                    </select>
+                </form>
+            </div>
+
+            @if (Model.HasFilters)
+            {
+                <div class="active-filters">
+                    @if (!string.IsNullOrWhiteSpace(Model.Search)) { <span class="chip">«@Model.Search»</span> }
+                    @if (!string.IsNullOrWhiteSpace(Model.Destination)) { <span class="chip">@Icons.Get("pin", 13) @Model.Destination</span> }
+                    @if (Model.MinPrice.HasValue || Model.MaxPrice.HasValue) { <span class="chip">@Display.Price(Model.MinPrice ?? 0) – @(Model.MaxPrice.HasValue ? Display.Price(Model.MaxPrice.Value) : "∞")</span> }
+                    @if (Model.From.HasValue || Model.To.HasValue) { <span class="chip">@Icons.Get("calendar", 13) @(Model.From.HasValue ? Display.ShortDate(Model.From) : "…") — @(Model.To.HasValue ? Display.ShortDate(Model.To) : "…")</span> }
+                    @if (Model.Guests is > 1) { <span class="chip">@Icons.Get("users", 13) от @Model.Guests мест</span> }
+                </div>
+            }
+
+            @if (Model.Result.Items.Count == 0 && Model.Error is null)
+            {
+                <partial name="_EmptyState" model="@(new EmptyStateModel("map", "Ничего не нашлось", "Попробуйте изменить даты, увеличить бюджет или выбрать другое направление.", "Сбросить фильтры", "/Tours"))" />
+            }
+            else
+            {
+                <div class="row g-4">
+                    @foreach (var tour in Model.Result.Items)
+                    {
+                        <div class="col-md-6 col-xl-4"><partial name="_TourCard" model="tour" /></div>
+                    }
+                </div>
+                <partial name="_Pager" model="@(new PagerModel(Model.Result.Page, Model.Result.TotalPages, "/Tours/Index", Model.RouteValues()))" />
+            }
+        </div>
+    </div>
+</div>

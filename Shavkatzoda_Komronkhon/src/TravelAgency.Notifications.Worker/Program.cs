@@ -3,28 +3,26 @@ using TravelAgency.Notifications.Worker;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.AddMassTransit(busConfigurator =>
+var rabbit = builder.Configuration.GetSection("Messaging");
+
+builder.Services.AddMassTransit(bus =>
 {
-    busConfigurator.SetKebabCaseEndpointNameFormatter();
+    bus.SetKebabCaseEndpointNameFormatter();
 
-    // Регистрируем наш Consumer уведомлений
-    busConfigurator.AddConsumer<SendNotificationOnBookingCreatedConsumer>();
+    // Каждый consumer получает отдельную очередь (send-notification-on-booking-created и т.д.),
+    // поэтому уведомления не конкурируют с генерацией ваучеров в API.
+    bus.AddConsumer<SendNotificationOnBookingCreatedConsumer>();
+    bus.AddConsumer<SendNotificationOnBookingCancelledConsumer>();
 
-    busConfigurator.UsingRabbitMq((context, cfg) =>
+    bus.UsingRabbitMq((context, cfg) =>
     {
-        var rabbitHost = builder.Configuration["RabbitMq:Host"] ?? "localhost";
-        var rabbitUser = builder.Configuration["RabbitMq:Username"] ?? "travelagency";
-        var rabbitPass = builder.Configuration["RabbitMq:Password"] ?? "travelagency123";
-
-        cfg.Host(rabbitHost, "/", h =>
+        cfg.Host(rabbit["Host"] ?? "localhost", rabbit["VirtualHost"] ?? "/", h =>
         {
-            h.Username(rabbitUser);
-            h.Password(rabbitPass);
+            h.Username(rabbit["Username"] ?? "guest");
+            h.Password(rabbit["Password"] ?? "guest");
         });
 
         cfg.UseMessageRetry(r => r.Interval(3, TimeSpan.FromSeconds(2)));
-
-        // MassTransit создаст ОТДЕЛЬНУЮ очередь send-notification-on-booking-created
         cfg.ConfigureEndpoints(context);
     });
 });

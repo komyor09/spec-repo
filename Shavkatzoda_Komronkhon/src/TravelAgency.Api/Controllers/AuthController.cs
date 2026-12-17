@@ -1,7 +1,8 @@
-﻿using System.Security.Claims;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using TravelAgency.Api.Extensions;
 using TravelAgency.Application.Auth;
 
 namespace TravelAgency.Api.Controllers;
@@ -9,40 +10,45 @@ namespace TravelAgency.Api.Controllers;
 [ApiVersion(1.0)]
 public sealed class AuthController(IAuthApplicationService authService) : ApiControllerBase
 {
+    /// <summary>Регистрация нового клиента. Роль всегда Customer.</summary>
     [HttpPost("register")]
     [AllowAnonymous]
-    public async Task<IActionResult> Register([FromBody] RegisterRequest request, CancellationToken ct)
-    {
-        var result = await authService.RegisterAsync(request, ct);
-        return result.IsSuccess ? Ok(result.Value) : Problem(result.Error);
-    }
+    [EnableRateLimiting(AuthorizationPolicies.AuthRateLimit)]
+    [ProducesResponseType<AuthResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Register([FromBody] RegisterRequest request, CancellationToken ct) =>
+        FromResult(await authService.RegisterAsync(request, ct));
 
     [HttpPost("login")]
     [AllowAnonymous]
-    public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)
-    {
-        var result = await authService.LoginAsync(request, ct);
-        return result.IsSuccess ? Ok(result.Value) : Problem(result.Error);
-    }
+    [EnableRateLimiting(AuthorizationPolicies.AuthRateLimit)]
+    [ProducesResponseType<AuthResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct) =>
+        FromResult(await authService.LoginAsync(request, ct));
 
     [HttpPost("refresh")]
     [AllowAnonymous]
-    public async Task<IActionResult> Refresh([FromBody] RefreshTokenRequest request, CancellationToken ct)
+    [EnableRateLimiting(AuthorizationPolicies.AuthRateLimit)]
+    [ProducesResponseType<AuthResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Refresh([FromBody] RefreshTokenRequest request, CancellationToken ct) =>
+        FromResult(await authService.RefreshTokenAsync(request, ct));
+
+    /// <summary>Выход: отзывает refresh-токен текущего пользователя.</summary>
+    [HttpPost("logout")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Logout(CancellationToken ct)
     {
-        var result = await authService.RefreshTokenAsync(request, ct);
-        return result.IsSuccess ? Ok(result.Value) : Problem(result.Error);
+        await authService.LogoutAsync(User.GetUserId(), ct);
+        return NoContent();
     }
 
     [HttpGet("me")]
     [Authorize]
-    public IActionResult GetCurrentUser()
-    {
-        return Ok(new
-        {
-            UserId = User.FindFirstValue(ClaimTypes.NameIdentifier),
-            Email = User.FindFirstValue(ClaimTypes.Email),
-            Name = User.Identity?.Name,
-            Role = User.FindFirstValue(ClaimTypes.Role)
-        });
-    }
+    [ProducesResponseType<CurrentUserResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetCurrentUser(CancellationToken ct) =>
+        FromResult(await authService.GetCurrentUserAsync(User.GetUserId(), ct));
 }

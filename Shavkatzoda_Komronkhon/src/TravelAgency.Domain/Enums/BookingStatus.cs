@@ -1,4 +1,4 @@
-﻿namespace TravelAgency.Domain.Enums;
+namespace TravelAgency.Domain.Enums;
 
 public enum BookingStatus
 {

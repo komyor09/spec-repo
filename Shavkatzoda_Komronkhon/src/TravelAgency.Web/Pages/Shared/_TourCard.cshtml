@@ -1,0 +1,49 @@
+@model TourDto
+<a class="tour-card" href="/Tours/Details/@Model.Id">
+    <div class="tour-media" data-media>
+        <partial name="_TourImage" model="(Model.ImageUrl, Model.Title, Model.Destination)" />
+        <div class="media-badges">
+            <span class="chip">@Icons.Get("clock", 14) @Display.Nights(Model.DurationDays)</span>
+            @if (!Model.IsActive)
+            {
+                <span class="chip chip-dark">Снят с продажи</span>
+            }
+            else if (Model.AvailableSeats == 0)
+            {
+                <span class="chip chip-dark">Мест нет</span>
+            }
+            else if (Model.AvailableSeats <= 5)
+            {
+                <span class="chip chip-warn">Осталось @Display.Seats(Model.AvailableSeats)</span>
+            }
+        </div>
+    </div>
+    <div class="tour-body">
+        <div class="tour-dest">@Icons.Get("pin", 14) @Model.Destination</div>
+        <h3 class="tour-title">@Model.Title</h3>
+        @{ var summary = TourContent.Parse(Model.Description).Summary; }
+        @if (!string.IsNullOrEmpty(summary))
+        {
+            <p class="tour-excerpt">@summary</p>
+        }
+        <div class="tour-meta">
+            <span>@Icons.Get("calendar", 15) @Display.DateRange(Model.StartDate, Model.EndDate)</span>
+        </div>
+        <div class="tour-foot">
+            <div>
+                @if (Model.ReviewsCount > 0)
+                {
+                    <span class="rating">@Icons.Get("star", 15) @Display.Rating(Model.AverageRating) <span class="text-muted fw-normal">· @Display.Reviews(Model.ReviewsCount)</span></span>
+                }
+                else
+                {
+                    <span class="small text-muted">Новинка сезона</span>
+                }
+            </div>
+            <div class="text-end">
+                <div class="small text-muted">от</div>
+                <div class="price">@Display.Price(Model.Price)</div>
+            </div>
+        </div>
+    </div>
+</a>

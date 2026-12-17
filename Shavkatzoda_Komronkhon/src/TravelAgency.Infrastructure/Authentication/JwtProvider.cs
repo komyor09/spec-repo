@@ -1,67 +1,53 @@
-﻿using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
-using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using TravelAgency.Application.Interfaces;
 using TravelAgency.Domain.Entities;
 
 namespace TravelAgency.Infrastructure.Authentication;
 
-public sealed class JwtProvider(IConfiguration configuration) : IJwtProvider
+public sealed class JwtProvider(IOptions<JwtSettings> options, TimeProvider timeProvider) : IJwtProvider
 {
-    public string GenerateAccessToken(User user)
-    {
-        var secretKey = configuration["JwtSettings:SecretKey"]!;
-        var issuer = configuration["JwtSettings:Issuer"]!;
-        var audience = configuration["JwtSettings:Audience"]!;
+    private readonly JwtSettings _settings = options.Value;
+    private readonly JsonWebTokenHandler _handler = new();
 
-        var claims = new List<Claim>
+    public TimeSpan RefreshTokenLifetime => TimeSpan.FromDays(_settings.RefreshTokenLifetimeDays);
+
+    public AccessToken GenerateAccessToken(User user)
+    {
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var expires = now.AddMinutes(_settings.AccessTokenLifetimeMinutes);
+
+        var descriptor = new SecurityTokenDescriptor
         {
-            new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
-            new(JwtRegisteredClaimNames.Email, user.Email),
-            new(ClaimTypes.Name, user.FullName),
-            new(ClaimTypes.Role, user.Role.ToString())
+            Issuer = _settings.Issuer,
+            Audience = _settings.Audience,
+            IssuedAt = now,
+            NotBefore = now,
+            Expires = expires,
+            Subject = new ClaimsIdentity(
+            [
+                new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+                new Claim(JwtRegisteredClaimNames.Email, user.Email),
+                new Claim(JwtRegisteredClaimNames.Name, user.FullName),
+                new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
+                new Claim("role", user.Role.ToString())
+            ]),
+            SigningCredentials = new SigningCredentials(CreateSigningKey(_settings.SecretKey), SecurityAlgorithms.HmacSha256)
         };
 
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey));
-        var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-
-        var token = new JwtSecurityToken(
-            issuer: issuer,
-            audience: audience,
-            claims: claims,
-            expires: DateTime.UtcNow.AddMinutes(30),
-            signingCredentials: credentials);
-
-        return new JwtSecurityTokenHandler().WriteToken(token);
+        return new AccessToken(_handler.CreateToken(descriptor), expires);
     }
 
-    public string GenerateRefreshToken()
-    {
-        var randomBytes = RandomNumberGenerator.GetBytes(64);
-        return Convert.ToBase64String(randomBytes);
-    }
+    public string GenerateRefreshToken() =>
+        Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(64));
 
-    public string HashPassword(string password)
-    {
-        var salt = RandomNumberGenerator.GetBytes(16);
-        var hash = Rfc2898DeriveBytes.Pbkdf2(password, salt, 100_000, HashAlgorithmName.SHA256, 32);
-        return $"{Convert.ToBase64String(salt)}.{Convert.ToBase64String(hash)}";
-    }
+    public string HashRefreshToken(string refreshToken) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(refreshToken)));
 
-    public bool VerifyPassword(string password, string passwordHash)
-    {
-        var parts = passwordHash.Split('.');
-
-        if (parts.Length != 2) 
-            return false;
-
-        var salt = Convert.FromBase64String(parts[0]);
-        var expectedHash = Convert.FromBase64String(parts[1]);
-        var actualHash = Rfc2898DeriveBytes.Pbkdf2(password, salt, 100_000, HashAlgorithmName.SHA256, 32);
-
-        return CryptographicOperations.FixedTimeEquals(actualHash, expectedHash);
-    }
+    public static SymmetricSecurityKey CreateSigningKey(string secretKey) =>
+        new(Encoding.UTF8.GetBytes(secretKey));
 }

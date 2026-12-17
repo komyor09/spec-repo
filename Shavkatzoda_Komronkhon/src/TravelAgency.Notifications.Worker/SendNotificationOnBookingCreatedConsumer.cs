@@ -1,4 +1,4 @@
-﻿using MassTransit;
+using MassTransit;
 using TravelAgency.Application.Bookings;
 
 namespace TravelAgency.Notifications.Worker;
@@ -9,18 +9,17 @@ public sealed class SendNotificationOnBookingCreatedConsumer(
     public async Task Consume(ConsumeContext<BookingCreatedEvent> context)
     {
         var message = context.Message;
-
         logger.LogInformation(
-            "📧 [Notifications Microservice] Получено событие бронирования {BookingId}. Готовим приветственное письмо для {CustomerEmail}...",
+            "Готовим письмо о бронировании {BookingId} для {CustomerEmail}",
             message.BookingId,
             message.CustomerEmail);
 
-        // Имитируем обращение к внешнему почтовому SMTP-шлюзу или Telegram Bot API
+        // Имитация обращения к SMTP-шлюзу / Telegram Bot API.
         await Task.Delay(500, context.CancellationToken);
 
         logger.LogInformation(
-            "✅ [Notifications Microservice] Уведомление для {CustomerEmail} по туру {TourId} успешно отправлено!",
-            message.CustomerEmail,
-            message.TourId);
+            "Уведомление о бронировании тура {TourId} отправлено на {CustomerEmail}",
+            message.TourId,
+            message.CustomerEmail);
     }
 }

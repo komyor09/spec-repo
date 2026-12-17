@@ -1,33 +1,35 @@
 using System.Threading.RateLimiting;
-using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. Настраиваем защиту от DDoS / спама запросами (Rate Limiting)
+// Ограничение частоты запросов к API на каждый IP-адрес клиента (защита от спама и перебора).
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    var permitLimit = builder.Configuration.GetValue("RateLimiting:PermitLimitPerMinute", 120);
 
-    options.AddFixedWindowLimiter("fixed-window-limit", opt =>
-    {
-        opt.Window = TimeSpan.FromMinutes(1);
-        opt.PermitLimit = 30; // Максимум 30 запросов в минуту
-        opt.QueueLimit = 0;   // Лишние запросы сразу отклоняем без очереди
-        opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-    });
+    options.AddPolicy("per-ip", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = permitLimit,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
 });
 
-// 2. Подключаем YARP и загружаем маршруты из appsettings.json
+// Маршруты YARP описаны в appsettings.json (секция ReverseProxy).
 builder.Services
     .AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
 
+builder.Services.AddHealthChecks();
+
 var app = builder.Build();
 
-// Включаем middleware ограничителя запросов ПЕРЕД проксированием
 app.UseRateLimiter();
-
-// Включаем сам Reverse Proxy YARP
+app.MapHealthChecks("/gateway/health");
 app.MapReverseProxy();
 
 app.Run();

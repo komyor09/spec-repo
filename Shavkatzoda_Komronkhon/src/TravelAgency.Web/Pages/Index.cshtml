@@ -1,0 +1,177 @@
+@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Туры по всему миру";
+    var destinationCards = Model.Popular
+        .Where(t => !string.IsNullOrEmpty(t.ImageUrl))
+        .GroupBy(t => t.Destination)
+        .Select(g => g.First())
+        .Take(4)
+        .ToList();
+}
+
+<section class="hero">
+    <div class="hero-bg" style="background-image:url('https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=2000&q=80')"></div>
+    <div class="container-xl">
+        <span class="eyebrow">@Icons.Get("sparkles", 14) Сезон 2026–2027 открыт</span>
+        <h1 class="mt-3 mb-3">Путешествия, которые хочется повторить</h1>
+        <p class="lead mb-0">Подберём тур под ваш бюджет и даты, забронируем онлайн за пару минут, а ваучер и документы будут в личном кабинете сразу после подтверждения.</p>
+        <div class="hero-stats">
+            <div><strong>@(Model.TotalTours > 0 ? Model.TotalTours : 12)+</strong><span>туров в продаже</span></div>
+            <div><strong>@(Model.Destinations.Count > 0 ? Model.Destinations.Count : 10)</strong><span>направлений</span></div>
+            <div><strong>24/7</strong><span>поддержка в поездке</span></div>
+        </div>
+    </div>
+</section>
+
+<div class="container-xl">
+    <form class="search-panel" method="get" action="/Tours">
+        <div class="row g-3 align-items-end">
+            <div class="col-lg-3 col-md-6">
+                <label class="form-label" for="q">Куда или что</label>
+                <div class="input-icon">@Icons.Get("search")<input id="q" name="q" class="form-control" placeholder="Например, «море» или «Париж»" /></div>
+            </div>
+            <div class="col-lg-3 col-md-6">
+                <label class="form-label" for="destination">Направление</label>
+                <div class="input-icon">
+                    @Icons.Get("pin")
+                    <select id="destination" name="destination" class="form-select">
+                        <option value="">Любое</option>
+                        @foreach (var d in Model.Destinations)
+                        {
+                            <option value="@d">@d</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="col-lg-2 col-md-4">
+                <label class="form-label" for="from">Вылет с</label>
+                <input id="from" name="from" type="date" class="form-control" min="@DateTime.Today.ToString("yyyy-MM-dd")" />
+            </div>
+            <div class="col-lg-2 col-md-4">
+                <label class="form-label" for="guests">Туристов</label>
+                <div class="input-icon">
+                    @Icons.Get("users")
+                    <select id="guests" name="guests" class="form-select">
+                        @for (var i = 1; i <= 6; i++)
+                        {
+                            <option value="@i" selected="@(i == 2)">@i</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="col-lg-2 col-md-4 d-grid">
+                <button class="btn btn-accent btn-lg" type="submit">@Icons.Get("search") Найти</button>
+            </div>
+        </div>
+    </form>
+    <div class="mt-4"><partial name="_Flash" /></div>
+</div>
+
+@if (Model.Error is not null)
+{
+    <div class="container-xl mt-4"><div class="flash flash-error">@Icons.Get("x", 20)<span>@Model.Error</span></div></div>
+}
+
+@if (Model.Popular.Count > 0)
+{
+    <section class="section">
+        <div class="container-xl">
+            <div class="section-head">
+                <div>
+                    <div class="kicker">Выбор путешественников</div>
+                    <h2>Популярные туры</h2>
+                    <p>Самые высокие оценки и лучшие отзывы наших клиентов</p>
+                </div>
+                <a class="btn btn-light" href="/Tours?sortBy=Rating">Смотреть все @Icons.Get("arrow-right")</a>
+            </div>
+            <div class="row g-4">
+                @foreach (var tour in Model.Popular)
+                {
+                    <div class="col-md-6 col-lg-4"><partial name="_TourCard" model="tour" /></div>
+                }
+            </div>
+        </div>
+    </section>
+}
+
+@if (destinationCards.Count >= 3)
+{
+    <section class="section pt-0">
+        <div class="container-xl">
+            <div class="section-head">
+                <div>
+                    <div class="kicker">Направления</div>
+                    <h2>Куда отправиться</h2>
+                </div>
+            </div>
+            <div class="row g-4">
+                @foreach (var tour in destinationCards)
+                {
+                    <div class="col-6 col-lg-3">
+                        <a class="dest-card" href="/Tours?destination=@Uri.EscapeDataString(tour.Destination)">
+                            <img src="@tour.ImageUrl" alt="@tour.Destination" loading="lazy" />
+                            <div class="label"><strong>@tour.Destination</strong><span>от @Display.Price(tour.Price)</span></div>
+                        </a>
+                    </div>
+                }
+            </div>
+        </div>
+    </section>
+}
+
+<section class="section pt-0">
+    <div class="container-xl">
+        <div class="row g-4">
+            <div class="col-md-6 col-lg-3">
+                <div class="feature"><div class="feature-icon">@Icons.Get("shield", 24)</div><h3>Честные цены</h3><p>Стоимость фиксируется в момент бронирования — никаких скрытых доплат.</p></div>
+            </div>
+            <div class="col-md-6 col-lg-3">
+                <div class="feature"><div class="feature-icon">@Icons.Get("file", 24)</div><h3>Документы онлайн</h3><p>PDF-ваучер формируется автоматически и всегда доступен в кабинете.</p></div>
+            </div>
+            <div class="col-md-6 col-lg-3">
+                <div class="feature"><div class="feature-icon">@Icons.Get("wallet", 24)</div><h3>Бесплатная отмена</h3><p>Отменить бронь можно в пару кликов до начала тура — места вернутся в продажу.</p></div>
+            </div>
+            <div class="col-md-6 col-lg-3">
+                <div class="feature"><div class="feature-icon">@Icons.Get("headset", 24)</div><h3>Поддержка 24/7</h3><p>Персональный агент на связи до, во время и после путешествия.</p></div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@if (Model.Upcoming.Count > 0)
+{
+    <section class="section pt-0">
+        <div class="container-xl">
+            <div class="section-head">
+                <div>
+                    <div class="kicker">Скоро вылет</div>
+                    <h2>Ближайшие отправления</h2>
+                    <p>Успейте забронировать — места в этих турах разбирают быстрее всего</p>
+                </div>
+                <a class="btn btn-light" href="/Tours">Весь каталог @Icons.Get("arrow-right")</a>
+            </div>
+            <div class="row g-4">
+                @foreach (var tour in Model.Upcoming)
+                {
+                    <div class="col-md-6 col-lg-3"><partial name="_TourCard" model="tour" /></div>
+                }
+            </div>
+        </div>
+    </section>
+}
+
+<section class="section pt-0">
+    <div class="container-xl">
+        <div class="cta d-lg-flex align-items-center justify-content-between gap-4">
+            <div>
+                <h2 class="mb-2">Не нашли подходящий тур?</h2>
+                <p class="mb-0 opacity-75">Зарегистрируйтесь — агент свяжется с вами и соберёт индивидуальную программу.</p>
+            </div>
+            <div class="mt-3 mt-lg-0 d-flex gap-2 flex-wrap">
+                <a class="btn btn-accent btn-lg" href="/Account/Register">Создать аккаунт</a>
+                <a class="btn btn-light btn-lg" href="/Tours">Смотреть туры</a>
+            </div>
+        </div>
+    </div>
+</section>

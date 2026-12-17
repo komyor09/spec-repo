@@ -1,6 +1,29 @@
-@TravelAgency.Api_HostAddress = http://localhost:5020
+@host = http://localhost:5020
+@api = {{host}}/api/v1
 
-GET {{TravelAgency.Api_HostAddress}}/weatherforecast/
-Accept: application/json
+### Каталог туров: поиск, фильтры, сортировка, пагинация
+GET {{api}}/tours?search=море&minPrice=500&maxPrice=3000&sortBy=PriceAsc&page=1&pageSize=6
+
+### Направления для фильтра
+GET {{api}}/tours/destinations
+
+### Вход демо-клиента (учётные записи создаются при старте в Development)
+# @name login
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{ "email": "customer@travelagency.local", "password": "Customer12345" }
 
 ###
+@token = {{login.response.body.accessToken}}
+
+### Текущий пользователь
+GET {{api}}/auth/me
+Authorization: Bearer {{token}}
+
+### Мои брони
+GET {{api}}/bookings/my
+Authorization: Bearer {{token}}
+
+### Health check
+GET {{host}}/health
