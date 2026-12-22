@@ -93,7 +93,7 @@ public class Order : IPriced
         _payments.Add(payment);
     }
 
-    // Свойства для показа в таблице (Binding в MainWindow.xaml):
+    // Свойства для показа в таблице заказов (столбцы gridOrders в MainForm):
     public string CustomerName => Customer.Name;
     public string ProductText => string.Join("; ", _items.Select(item => item.Description));
     public decimal Price => GetPrice();
