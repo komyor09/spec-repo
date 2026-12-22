@@ -1,0 +1,59 @@
+@page
+@model TravelAgency.Web.Pages.Bookings.IndexModel
+@{
+    ViewData["Title"] = "Мои брони";
+    var total = Model.Upcoming.Count + Model.Past.Count + Model.Cancelled.Count;
+}
+<header class="page-header">
+    <div class="container-xl d-flex justify-content-between align-items-end flex-wrap gap-3">
+        <div>
+            <div class="kicker">Личный кабинет</div>
+            <h1>Мои путешествия</h1>
+            <p>Бронирования, статусы и документы к поездкам.</p>
+        </div>
+        <a class="btn btn-primary" href="/Tours">@Icons.Get("plus", 18) Новое путешествие</a>
+    </div>
+</header>
+
+<div class="container-xl py-4">
+    <partial name="_Flash" />
+    @if (Model.LoadError is not null)
+    {
+        <div class="flash flash-error">@Icons.Get("x", 18)<span>@Model.LoadError</span></div>
+    }
+    else if (total == 0)
+    {
+        <partial name="_EmptyState" model="@(new EmptyStateModel("plane", "У вас пока нет поездок", "Выберите тур в каталоге — бронирование займёт пару минут, а все документы появятся здесь.", "Найти тур", "/Tours"))" />
+    }
+    else
+    {
+        @if (Model.Upcoming.Count > 0)
+        {
+            <section class="mb-5">
+                <div class="section-head"><h2 class="h4 mb-3">Предстоящие <span class="text-muted fw-normal">· @Model.Upcoming.Count</span></h2></div>
+                <div class="d-grid gap-3">
+                    @foreach (var booking in Model.Upcoming) { <partial name="_BookingItem" model="booking" /> }
+                </div>
+            </section>
+        }
+        @if (Model.Past.Count > 0)
+        {
+            <section class="mb-5">
+                <h2 class="h4 mb-3">Завершённые <span class="text-muted fw-normal">· @Model.Past.Count</span></h2>
+                <p class="text-muted">Понравилась поездка? Оставьте отзыв на странице тура — он поможет другим путешественникам.</p>
+                <div class="d-grid gap-3">
+                    @foreach (var booking in Model.Past) { <partial name="_BookingItem" model="booking" /> }
+                </div>
+            </section>
+        }
+        @if (Model.Cancelled.Count > 0)
+        {
+            <section>
+                <h2 class="h4 mb-3">Отменённые <span class="text-muted fw-normal">· @Model.Cancelled.Count</span></h2>
+                <div class="d-grid gap-3 opacity-75">
+                    @foreach (var booking in Model.Cancelled) { <partial name="_BookingItem" model="booking" /> }
+                </div>
+            </section>
+        }
+    }
+</div>

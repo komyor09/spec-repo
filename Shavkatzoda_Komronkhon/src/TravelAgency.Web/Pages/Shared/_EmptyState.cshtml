@@ -1,0 +1,10 @@
+@model EmptyStateModel
+<div class="empty-state">
+    <div class="empty-icon">@Icons.Get(Model.Icon, 28)</div>
+    <h3>@Model.Title</h3>
+    <p>@Model.Text</p>
+    @if (Model.ActionText is not null)
+    {
+        <a class="btn btn-primary" href="@Model.ActionUrl">@Model.ActionText</a>
+    }
+</div>

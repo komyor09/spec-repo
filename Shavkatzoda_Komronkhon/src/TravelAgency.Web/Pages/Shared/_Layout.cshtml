@@ -1,0 +1,128 @@
+@{
+    var path = Context.Request.Path.Value ?? "/";
+    string Active(string prefix) => path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? "active" : "";
+    var user = User;
+    var isAuth = user.Identity?.IsAuthenticated == true;
+    var initials = isAuth ? string.Concat(user.DisplayName().Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => char.ToUpperInvariant(p[0]))) : "";
+}
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="@(ViewData["Description"] as string ?? "Safar — туры по всему миру: подбор, онлайн-бронирование, документы и поддержка 24/7.")" />
+    <title>@(ViewData["Title"] is string t ? $"{t} — Safar" : "Safar — туристическое агентство")</title>
+    <link rel="icon" href="~/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    <header class="site-header">
+        <nav class="navbar navbar-expand-lg">
+            <div class="container-xl">
+                <a class="brand" href="/">
+                    <span class="brand-mark">@Icons.Get("plane", 20)</span>
+                    <span>Safar<small>travel agency</small></span>
+                </a>
+                <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="Меню">
+                    @Icons.Get("menu", 24)
+                </button>
+                <div class="collapse navbar-collapse" id="mainNav">
+                    <ul class="navbar-nav site-nav mx-lg-4 me-auto gap-lg-1">
+                        <li class="nav-item"><a class="nav-link @Active("/Tours")" href="/Tours">@Icons.Get("globe") Туры</a></li>
+                        @if (isAuth)
+                        {
+                            <li class="nav-item"><a class="nav-link @Active("/Bookings")" href="/Bookings">@Icons.Get("ticket") Мои брони</a></li>
+                        }
+                        @if (user.IsStaff())
+                        {
+                            <li class="nav-item"><a class="nav-link @Active("/Admin")" href="/Admin">@Icons.Get("chart") Панель управления</a></li>
+                        }
+                    </ul>
+                    <div class="d-flex align-items-center gap-2 mt-3 mt-lg-0">
+                        @if (isAuth)
+                        {
+                            <div class="dropdown">
+                                <button class="btn btn-ghost dropdown-toggle d-flex align-items-center gap-2 px-2" data-bs-toggle="dropdown" aria-expanded="false">
+                                    <span class="avatar">@initials</span>
+                                    <span class="text-start lh-sm d-none d-sm-block">
+                                        <span class="d-block fw-semibold">@user.DisplayName()</span>
+                                        <span class="d-block small text-muted fw-normal">@Display.Role(user.FindFirstValue(ClaimTypes.Role) ?? "")</span>
+                                    </span>
+                                </button>
+                                <ul class="dropdown-menu dropdown-menu-end">
+                                    <li class="px-3 py-2 small text-muted">@user.FindFirstValue(ClaimTypes.Email)</li>
+                                    <li><a class="dropdown-item" href="/Bookings">@Icons.Get("ticket") Мои брони</a></li>
+                                    @if (user.IsStaff())
+                                    {
+                                        <li><a class="dropdown-item" href="/Admin">@Icons.Get("chart") Панель управления</a></li>
+                                    }
+                                    <li><hr class="dropdown-divider" /></li>
+                                    <li>
+                                        <form method="post" action="/Account/Logout">
+                                            @Html.AntiForgeryToken()
+                                            <button class="dropdown-item text-danger" type="submit">@Icons.Get("logout") Выйти</button>
+                                        </form>
+                                    </li>
+                                </ul>
+                            </div>
+                        }
+                        else
+                        {
+                            <a class="btn btn-ghost" href="@(Context.Request.Path.StartsWithSegments("/Account") ? "/Account/Login" : "/Account/Login?returnUrl=" + Uri.EscapeDataString(Context.Request.Path + Context.Request.QueryString))">Войти</a>
+                            <a class="btn btn-primary" href="/Account/Register">Регистрация</a>
+                        }
+                    </div>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <main>
+        @RenderBody()
+    </main>
+
+    <footer class="site-footer">
+        <div class="container-xl">
+            <div class="row g-4">
+                <div class="col-lg-4">
+                    <a class="brand mb-3" href="/"><span class="brand-mark">@Icons.Get("plane", 20)</span><span>Safar</span></a>
+                    <p class="mt-3 mb-0">Авторские туры и проверенные отели в 30+ странах. Бронируйте онлайн, получайте документы мгновенно.</p>
+                </div>
+                <div class="col-6 col-lg-2 offset-lg-2">
+                    <h4>Путешествия</h4>
+                    <ul class="list-unstyled d-grid gap-2">
+                        <li><a href="/Tours">Все туры</a></li>
+                        <li><a href="/Tours?sortBy=Rating">Популярные</a></li>
+                        <li><a href="/Tours?sortBy=PriceAsc">Недорогие</a></li>
+                    </ul>
+                </div>
+                <div class="col-6 col-lg-2">
+                    <h4>Клиентам</h4>
+                    <ul class="list-unstyled d-grid gap-2">
+                        <li><a href="/Bookings">Мои брони</a></li>
+                        <li><a href="/Account/Register">Регистрация</a></li>
+                        <li><a href="/Account/Login">Вход</a></li>
+                    </ul>
+                </div>
+                <div class="col-lg-2">
+                    <h4>Контакты</h4>
+                    <ul class="list-unstyled d-grid gap-2">
+                        <li>+992 (37) 000-00-00</li>
+                        <li>hello@safar.travel</li>
+                        <li>Душанбе, пр. Рудаки</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="bottom">
+                <span>© @DateTime.Now.Year Safar Travel. Учебный проект TravelAgency.</span>
+                <span>Цены указаны в долларах США за одного туриста.</span>
+            </div>
+        </div>
+    </footer>
+
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

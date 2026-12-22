@@ -1,0 +1,7 @@
+@page
+@{
+    ViewData["Title"] = "Доступ запрещён";
+}
+<div class="container-xl py-5" style="max-width:640px">
+    <partial name="_EmptyState" model="@(new EmptyStateModel("shield", "Недостаточно прав", "Этот раздел доступен только сотрудникам агентства. Если вы считаете, что это ошибка, обратитесь к администратору.", "На главную", "/"))" />
+</div>

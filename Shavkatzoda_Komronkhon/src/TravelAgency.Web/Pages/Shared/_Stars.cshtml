@@ -1,0 +1,10 @@
+@model double
+@{
+    var rounded = (int)Math.Round(Model);
+}
+<span class="stars" aria-label="Оценка @Display.Rating(Model) из 5">
+    @for (var i = 1; i <= 5; i++)
+    {
+        @Icons.Get("star", 16, i <= rounded ? "on" : null)
+    }
+</span>

@@ -1,0 +1,90 @@
+@page
+@model TravelAgency.Web.Pages.Admin.IndexModel
+@{
+    ViewData["Title"] = "Панель управления";
+    var d = Model.Dashboard;
+}
+<div class="container-xl">
+    <div class="admin-shell">
+        <partial name="_AdminNav" model="@("dashboard")" />
+        <div>
+            <div class="d-flex justify-content-between align-items-end flex-wrap gap-3 mb-4">
+                <div>
+                    <div class="kicker">Панель управления</div>
+                    <h1 class="h2 mb-0">Добрый день, @User.DisplayName()</h1>
+                </div>
+                <a class="btn btn-primary" href="/Admin/Tours/Edit">@Icons.Get("plus", 18) Новый тур</a>
+            </div>
+            <partial name="_Flash" />
+
+            @if (d is null)
+            {
+                <div class="flash flash-error">@Icons.Get("x", 18)<span>@Model.LoadError</span></div>
+            }
+            else
+            {
+                <div class="stat-grid mb-4">
+                    <div class="stat"><div class="stat-icon bg-teal">@Icons.Get("wallet", 22)</div><small>Выручка (подтверждённые)</small><strong>@Display.Price(d.ConfirmedRevenue)</strong><div class="hint">+ @Display.Price(d.PendingRevenue) ожидают подтверждения</div></div>
+                    <div class="stat"><div class="stat-icon bg-blue">@Icons.Get("ticket", 22)</div><small>Бронирований</small><strong>@d.TotalBookings.ToString("#,0", Display.Ru)</strong><div class="hint">@d.ConfirmedBookings подтверждено · @d.CancelledBookings отменено</div></div>
+                    <div class="stat"><div class="stat-icon bg-amber">@Icons.Get("clock", 22)</div><small>Ждут подтверждения</small><strong>@d.PendingBookings</strong><div class="hint"><a href="/Admin/Bookings?status=Pending">Перейти к заявкам →</a></div></div>
+                    <div class="stat"><div class="stat-icon bg-rose">@Icons.Get("users", 22)</div><small>Клиентов</small><strong>@d.RegisteredCustomers</strong><div class="hint">@Display.Seats(d.SeatsSold) продано · @d.ActiveTours активных туров</div></div>
+                </div>
+
+                <div class="row g-4">
+                    <div class="col-xl-7">
+                        <div class="table-card h-100">
+                            <div class="table-toolbar"><strong>Лидеры продаж</strong><span class="cell-sub">по выручке</span></div>
+                            @if (d.TopTours.Count == 0)
+                            {
+                                <p class="text-muted p-4 mb-0">Продаж пока нет.</p>
+                            }
+                            else
+                            {
+                                var max = Math.Max(1m, d.TopTours.Max(t => t.Revenue));
+                                <table class="table">
+                                    <thead><tr><th>Тур</th><th class="text-end">Мест</th><th style="width:38%">Выручка</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var t in d.TopTours)
+                                        {
+                                            <tr>
+                                                <td><div class="cell-title">@t.Title</div><div class="cell-sub">@t.Destination · @Display.Plural(t.BookingsCount, "бронь", "брони", "броней")</div></td>
+                                                <td class="text-end">@t.SeatsSold</td>
+                                                <td>
+                                                    <div class="d-flex justify-content-between small mb-1"><span></span><strong>@Display.Price(t.Revenue)</strong></div>
+                                                    <div class="bar"><span style="width:@((int)(t.Revenue / max * 100))%"></span></div>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            }
+                        </div>
+                    </div>
+                    <div class="col-xl-5">
+                        <div class="table-card h-100">
+                            <div class="table-toolbar"><strong>Новые заявки</strong><a class="small" href="/Admin/Bookings?status=Pending">Все</a></div>
+                            @if (Model.PendingBookings.Count == 0)
+                            {
+                                <p class="text-muted p-4 mb-0">@Icons.Get("check", 18, "text-success") Все заявки обработаны.</p>
+                            }
+                            else
+                            {
+                                <table class="table">
+                                    <tbody>
+                                        @foreach (var b in Model.PendingBookings)
+                                        {
+                                            <tr>
+                                                <td><a class="cell-title" href="/Bookings/Details/@b.Id">@b.CustomerName</a><div class="cell-sub">@b.TourTitle · @Display.Seats(b.SeatsCount)</div></td>
+                                                <td class="text-end fw-semibold">@Display.Price(b.TotalPrice)</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</div>

@@ -1,0 +1,154 @@
+@page "{id:guid}"
+@model TravelAgency.Web.Pages.Bookings.DetailsModel
+@{
+    var b = Model.Booking;
+    var (statusText, statusCss) = Display.BookingStatus(b.Status);
+    var number = b.Id.ToString()[..8].ToUpperInvariant();
+    ViewData["Title"] = $"Бронь № {number}";
+    var isStaff = AuthSession.IsStaff(User);
+}
+<header class="page-header">
+    <div class="container-xl">
+        <div class="breadcrumbs">
+            @if (isStaff)
+            {
+                <a href="/Admin/Bookings">Бронирования</a>
+            }
+            else
+            {
+                <a href="/Bookings">Мои брони</a>
+            }
+            @Icons.Get("chevron-right", 14) <span>№ @number</span>
+        </div>
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div>
+                <h1>@b.TourTitle</h1>
+                <p>@Icons.Get("pin", 16) @b.TourDestination · @Display.DateRange(b.TourStartDate, b.TourEndDate)</p>
+            </div>
+            <span class="status @statusCss fs-6">@statusText</span>
+        </div>
+    </div>
+</header>
+
+<div class="container-xl py-4">
+    <partial name="_Flash" />
+    <div class="row g-4">
+        <div class="col-lg-8 d-grid gap-4 align-content-start">
+            @if (b.Status == "Pending")
+            {
+                <div class="flash flash-info mb-0">@Icons.Get("clock", 18)<span>Бронь ожидает подтверждения агентом. Обычно это занимает не больше одного рабочего дня — мы пришлём письмо на <strong>@b.CustomerEmail</strong>.</span></div>
+            }
+            else if (b.Status == "Confirmed")
+            {
+                <div class="flash flash-success mb-0">@Icons.Get("check", 18)<span>Бронь подтверждена. Ваучер для заселения доступен в разделе «Документы».</span></div>
+            }
+            else
+            {
+                <div class="flash flash-error mb-0">@Icons.Get("x", 18)<span>Бронь отменена @(b.CancelledAtUtc is { } c ? Display.DateTimeLocal(c) : ""). Места возвращены в продажу.</span></div>
+            }
+
+            <div class="content-card">
+                <h2>Детали бронирования</h2>
+                <div class="row g-3">
+                    <div class="col-sm-6"><div class="cell-sub">Номер брони</div><div class="cell-title">№ @number</div></div>
+                    <div class="col-sm-6"><div class="cell-sub">Оформлена</div><div class="cell-title">@Display.DateTimeLocal(b.CreatedAtUtc)</div></div>
+                    <div class="col-sm-6"><div class="cell-sub">Турист</div><div class="cell-title">@b.CustomerName</div></div>
+                    <div class="col-sm-6"><div class="cell-sub">Email</div><div class="cell-title">@b.CustomerEmail</div></div>
+                    <div class="col-sm-6"><div class="cell-sub">Даты поездки</div><div class="cell-title">@Display.DateRange(b.TourStartDate, b.TourEndDate)</div></div>
+                    <div class="col-sm-6"><div class="cell-sub">Количество мест</div><div class="cell-title">@Display.Seats(b.SeatsCount)</div></div>
+                </div>
+            </div>
+
+            <div class="content-card">
+                <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                    <h2 class="mb-0">Документы</h2>
+                    @if (!Model.IsCancelled)
+                    {
+                        <form method="post" asp-page-handler="Voucher" asp-route-id="@b.Id">
+                            <button class="btn btn-sm btn-light" type="submit">@Icons.Get("ticket", 16) @(Model.HasVoucher ? "Обновить ваучер" : "Сформировать ваучер")</button>
+                        </form>
+                    }
+                </div>
+                @if (Model.Documents.Count == 0)
+                {
+                    <p class="text-muted mb-0">Документов пока нет. Ваучер формируется автоматически после бронирования — обновите страницу через несколько секунд или сформируйте его вручную.</p>
+                }
+                else
+                {
+                    @foreach (var doc in Model.Documents)
+                    {
+                        var isVoucher = doc.Category == "BookingVoucher";
+                        <div class="doc-row">
+                            <div class="doc-icon @(isVoucher ? "voucher" : "")">@Icons.Get(isVoucher ? "ticket" : "file", 20)</div>
+                            <div class="flex-grow-1 min-w-0">
+                                <div class="cell-title text-truncate">@Display.DocumentCategory(doc.Category)</div>
+                                <div class="cell-sub text-truncate">@doc.FileName · @Display.FileSize(doc.SizeInBytes) · @Display.DateTimeLocal(doc.UploadedAtUtc)</div>
+                            </div>
+                            <a class="btn btn-sm btn-ghost" asp-page-handler="Download" asp-route-id="@b.Id" asp-route-documentId="@doc.Id">@Icons.Get("download", 16) Скачать</a>
+                        </div>
+                    }
+                }
+
+                @if (!Model.IsCancelled)
+                {
+                    <hr class="my-4" />
+                    <h3 class="h6 mb-3">Загрузить документ</h3>
+                    <form method="post" asp-page-handler="Upload" asp-route-id="@b.Id" enctype="multipart/form-data" class="row g-3 align-items-end">
+                        <div class="col-md-4">
+                            <label class="form-label" for="UploadCategory">Тип документа</label>
+                            <select class="form-select" id="UploadCategory" name="UploadCategory">
+                                @foreach (var category in DetailsModel.UploadCategories)
+                                {
+                                    <option value="@category">@Display.DocumentCategory(category)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-8">
+                            <label class="dropzone d-block mb-0" for="Upload" style="cursor:pointer">
+                                @Icons.Get("upload", 20, "text-muted")
+                                <div id="upload-label" class="fw-semibold mt-1">Выберите файл</div>
+                                <div class="cell-sub">PDF, JPG или PNG, до 10 МБ</div>
+                            </label>
+                            <input type="file" id="Upload" name="Upload" class="d-none" accept=".pdf,.jpg,.jpeg,.png" data-file-input="#upload-label" />
+                        </div>
+                        <div class="col-12 text-end"><button class="btn btn-primary" type="submit">@Icons.Get("upload", 16) Загрузить</button></div>
+                    </form>
+                }
+            </div>
+        </div>
+
+        <aside class="col-lg-4">
+            <div class="booking-card">
+                <div class="tour-dest mb-1">Итого к оплате</div>
+                <div class="price mb-3">@Display.Price(b.TotalPrice)</div>
+                <div class="summary-row"><span>@Display.Price(b.SeatsCount == 0 ? 0 : b.TotalPrice / b.SeatsCount) × @Display.Seats(b.SeatsCount)</span><span>@Display.Price(b.TotalPrice)</span></div>
+                <div class="summary-row"><span>Сервисный сбор</span><span>$0</span></div>
+                <div class="summary-row total"><span>Всего</span><span>@Display.Price(b.TotalPrice)</span></div>
+
+                <div class="d-grid gap-2 mt-4">
+                    <a class="btn btn-light" href="/Tours/Details/@b.TourId">@Icons.Get("eye", 16) Страница тура</a>
+                    @if (Model.CanConfirm)
+                    {
+                        <form method="post" asp-page-handler="Confirm" asp-route-id="@b.Id" class="d-grid">
+                            <button class="btn btn-primary" type="submit">@Icons.Get("check", 16) Подтвердить бронь</button>
+                        </form>
+                    }
+                    @if (Model.CanCancel)
+                    {
+                        <form method="post" asp-page-handler="Cancel" asp-route-id="@b.Id" class="d-grid" data-confirm="Отменить бронь? Места вернутся в продажу, это действие нельзя отменить.">
+                            <button class="btn btn-outline-danger" type="submit">@Icons.Get("x", 16) Отменить бронь</button>
+                        </form>
+                    }
+                </div>
+                @if (!Model.IsCancelled && Model.HasStarted)
+                {
+                    <p class="trust">@Icons.Get("clock", 16) Тур уже начался — отмена недоступна.</p>
+                }
+                else if (Model.CanCancel)
+                {
+                    <p class="trust">@Icons.Get("shield", 16) Бесплатная отмена до начала тура.</p>
+                }
+            </div>
+        </aside>
+    </div>
+</div>

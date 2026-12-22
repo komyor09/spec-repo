@@ -1,0 +1,79 @@
+@page
+@model TravelAgency.Web.Pages.Admin.UsersModel
+@{
+    ViewData["Title"] = "Пользователи";
+    var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+}
+<div class="container-xl">
+    <div class="admin-shell">
+        <partial name="_AdminNav" model="@("users")" />
+        <div>
+            <div class="mb-4">
+                <div class="kicker">Панель управления</div>
+                <h1 class="h2 mb-0">Пользователи</h1>
+            </div>
+            <partial name="_Flash" />
+            <div class="table-card">
+                <div class="table-toolbar">
+                    <span class="cell-sub">Смена роли сразу отзывает активную сессию пользователя.</span>
+                    <form method="get" class="input-icon" style="min-width:260px">
+                        @Icons.Get("search", 18)
+                        <input class="form-control" name="q" value="@Model.Q" placeholder="Имя или email" />
+                    </form>
+                </div>
+                @if (Model.LoadError is not null)
+                {
+                    <p class="text-danger p-4 mb-0">@Model.LoadError</p>
+                }
+                else if (Model.Result.Items.Count == 0)
+                {
+                    <p class="text-muted p-4 mb-0">Никого не найдено.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table">
+                            <thead><tr><th>Пользователь</th><th>Зарегистрирован</th><th style="width:220px">Роль</th></tr></thead>
+                            <tbody>
+                                @foreach (var u in Model.Result.Items)
+                                {
+                                    var isSelf = string.Equals(u.Id.ToString(), currentUserId, StringComparison.OrdinalIgnoreCase);
+                                    <tr>
+                                        <td>
+                                            <div class="d-flex align-items-center gap-2">
+                                                <span class="avatar">@(u.FullName.Length > 0 ? u.FullName[0] : '?')</span>
+                                                <div><div class="cell-title">@u.FullName @(isSelf ? "(вы)" : "")</div><div class="cell-sub">@u.Email</div></div>
+                                            </div>
+                                        </td>
+                                        <td class="cell-sub">@Display.Date(u.CreatedAtUtc)</td>
+                                        <td>
+                                            @if (isSelf)
+                                            {
+                                                <span class="role-pill">@Display.Role(u.Role)</span>
+                                            }
+                                            else
+                                            {
+                                                <form method="post" asp-page-handler="Role" asp-route-id="@u.Id" asp-route-q="@Model.Q" asp-route-p="@Model.PageNumber">
+                                                    <select class="form-select form-select-sm" name="role" data-autosubmit aria-label="Роль @u.FullName">
+                                                        @foreach (var role in UsersModel.Roles)
+                                                        {
+                                                            <option value="@role" selected="@(role == u.Role)">@Display.Role(role)</option>
+                                                        }
+                                                    </select>
+                                                </form>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <span class="cell-sub">Всего: @Model.Result.TotalCount</span>
+                        <partial name="_Pager" model="@(new PagerModel(Model.Result.Page, Model.Result.TotalPages, "/Admin/Users", new Dictionary<string, string?> { ["q"] = Model.Q }))" />
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>

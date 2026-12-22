@@ -1,0 +1,158 @@
+# Локальный стенд:
+#   docker compose up -d                        — SQL Server, Redis, RabbitMQ, Loki, Prometheus, Grafana
+#   docker compose --profile app up -d --build  — плюс API, веб-интерфейс, шлюз и воркер уведомлений
+#
+# Пароли ниже — только для локальной разработки. Не используйте их в продакшене.
+
+x-app-environment: &app-environment
+  ASPNETCORE_ENVIRONMENT: Development
+  DOTNET_ENVIRONMENT: Development
+  Messaging__Host: rabbitmq
+  Messaging__Username: admin
+  Messaging__Password: admin
+  Observability__LokiUrl: http://loki:3100
+
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: travelagency-sqlserver
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "TravelAgency_Dev_2026!"
+      MSSQL_PID: Developer
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  redis:
+    image: redis:7-alpine
+    container_name: travelagency-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: travelagency-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: admin
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  loki:
+    image: grafana/loki:3.0.0
+    container_name: travelagency-loki
+    ports:
+      - "3100:3100"
+    command: -config.file=/etc/loki/local-config.yaml
+
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    container_name: travelagency-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    container_name: travelagency-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - loki
+      - prometheus
+
+  # ---------- Приложение: docker compose --profile app up -d --build ----------
+
+  api:
+    profiles: ["app"]
+    build:
+      context: .
+      args:
+        PROJECT: TravelAgency.Api
+    container_name: travelagency-api
+    environment:
+      <<: *app-environment
+      ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=TravelAgencyDb;User Id=sa;Password=TravelAgency_Dev_2026!;TrustServerCertificate=True"
+      ConnectionStrings__Redis: redis:6379
+    ports:
+      - "5020:8080"
+    volumes:
+      - documents:/app/App_Data
+    depends_on:
+      sqlserver: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  web:
+    profiles: ["app"]
+    build:
+      context: .
+      args:
+        PROJECT: TravelAgency.Web
+    container_name: travelagency-web
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Api__BaseUrl: http://api:8080/
+    ports:
+      - "5100:8080"
+    depends_on:
+      - api
+
+  gateway:
+    profiles: ["app"]
+    build:
+      context: .
+      args:
+        PROJECT: TravelAgency.Gateway
+    container_name: travelagency-gateway
+    environment:
+      ReverseProxy__Clusters__api__Destinations__api-1__Address: http://api:8080
+      ReverseProxy__Clusters__web__Destinations__web-1__Address: http://web:8080
+    ports:
+      - "5046:8080"
+    depends_on:
+      - api
+      - web
+
+  worker:
+    profiles: ["app"]
+    build:
+      context: .
+      args:
+        PROJECT: TravelAgency.Notifications.Worker
+    container_name: travelagency-worker
+    environment:
+      <<: *app-environment
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+
+volumes:
+  sqlserver-data:
+  documents:

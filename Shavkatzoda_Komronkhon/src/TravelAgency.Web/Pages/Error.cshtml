@@ -1,0 +1,19 @@
+@page
+@model ErrorModel
+@{
+    ViewData["Title"] = Model.ErrorStatusCode == 404 ? "Страница не найдена" : "Ошибка";
+}
+<div class="container-xl py-5" style="max-width:640px">
+    @if (Model.ErrorStatusCode == 404)
+    {
+        <partial name="_EmptyState" model="@(new EmptyStateModel("map", "Такой страницы нет", "Возможно, тур сняли с продажи или ссылка устарела. Загляните в каталог — там много интересного.", "Перейти в каталог", "/Tours"))" />
+    }
+    else
+    {
+        <partial name="_EmptyState" model="@(new EmptyStateModel("x", "Что-то пошло не так", "Мы уже знаем о проблеме. Попробуйте обновить страницу через минуту.", "На главную", "/"))" />
+        @if (!string.IsNullOrEmpty(Model.RequestId))
+        {
+            <p class="text-center small text-muted mt-3">Код запроса: <code>@Model.RequestId</code></p>
+        }
+    }
+</div>

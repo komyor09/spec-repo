@@ -1,0 +1,29 @@
+@model PagerModel
+@if (Model.TotalPages > 1)
+{
+    var start = Math.Max(1, Model.Page - 2);
+    var end = Math.Min(Model.TotalPages, start + 4);
+    start = Math.Max(1, end - 4);
+
+    Dictionary<string, string?> With(int page)
+    {
+        var values = new Dictionary<string, string?>(Model.RouteValues) { ["p"] = page.ToString() };
+        return values;
+    }
+
+    <nav class="pager" aria-label="Страницы">
+        <a class="@(Model.Page <= 1 ? "disabled" : "")" asp-page="@Model.PageName" asp-all-route-data="With(Model.Page - 1)" aria-label="Назад">@Icons.Get("chevron-left")</a>
+        @for (var i = start; i <= end; i++)
+        {
+            if (i == Model.Page)
+            {
+                <span class="current" aria-current="page">@i</span>
+            }
+            else
+            {
+                <a asp-page="@Model.PageName" asp-all-route-data="With(i)">@i</a>
+            }
+        }
+        <a class="@(Model.Page >= Model.TotalPages ? "disabled" : "")" asp-page="@Model.PageName" asp-all-route-data="With(Model.Page + 1)" aria-label="Вперёд">@Icons.Get("chevron-right")</a>
+    </nav>
+}

@@ -1,0 +1,279 @@
+@page "{id:guid}"
+@model TravelAgency.Web.Pages.Tours.DetailsModel
+@{
+    var tour = Model.Tour;
+    ViewData["Title"] = tour.Title;
+    var isAuth = User.Identity?.IsAuthenticated == true;
+    var maxSeats = Math.Max(1, Math.Min(20, tour.AvailableSeats));
+    var content = TourContent.Parse(tour.Description);
+    string[] DefaultIncluded = ["Проживание и завтраки", "Трансфер из аэропорта и обратно", "Медицинская страховка", "Сопровождение русскоговорящего гида"];
+    if (!string.IsNullOrEmpty(content.Summary))
+    {
+        ViewData["Description"] = content.Summary;
+    }
+}
+
+<section class="tour-hero" data-media>
+    <partial name="_TourImage" model="(tour.ImageUrl, tour.Title, tour.Destination)" />
+    <div class="container-xl">
+        <div class="breadcrumbs"><a href="/">Главная</a> @Icons.Get("chevron-right", 14) <a href="/Tours">Туры</a> @Icons.Get("chevron-right", 14) <span>@tour.Destination</span></div>
+        <span class="chip">@Icons.Get("pin", 14) @tour.Destination</span>
+        <h1>@tour.Title</h1>
+        @if (tour.ReviewsCount > 0)
+        {
+            <div class="d-flex align-items-center gap-2"><partial name="_Stars" model="tour.AverageRating" /><strong>@Display.Rating(tour.AverageRating)</strong><span class="opacity-75">· @Display.Reviews(tour.ReviewsCount)</span></div>
+        }
+    </div>
+</section>
+
+<div class="container-xl py-4">
+    <partial name="_Flash" />
+    <div class="row g-4">
+        <div class="col-lg-8 d-grid gap-4">
+            <div class="facts">
+                <div class="fact"><div class="fact-icon">@Icons.Get("calendar")</div><div><small>Даты</small><strong>@Display.DateRange(tour.StartDate, tour.EndDate)</strong></div></div>
+                <div class="fact"><div class="fact-icon">@Icons.Get("clock")</div><div><small>Длительность</small><strong>@Display.Nights(tour.DurationDays)</strong></div></div>
+                <div class="fact"><div class="fact-icon">@Icons.Get("users")</div><div><small>Свободно</small><strong>@Display.Seats(tour.AvailableSeats)</strong></div></div>
+                <div class="fact"><div class="fact-icon">@Icons.Get("star")</div><div><small>Рейтинг</small><strong>@(tour.ReviewsCount > 0 ? Display.Rating(tour.AverageRating) + " / 5" : "Новинка")</strong></div></div>
+            </div>
+
+            @if (content.Gallery.Count > 0)
+            {
+                <div class="gallery" data-gallery>
+                    @for (var i = 0; i < content.Gallery.Count && i < 5; i++)
+                    {
+                        var photo = content.Gallery[i];
+                        <button type="button" class="gallery-item @(i == 0 ? "is-main" : "")" data-index="@i" data-src="@photo.Url" data-caption="@photo.Caption" data-credit="@photo.Credit" aria-label="Открыть фото: @photo.Caption">
+                            <img src="@photo.Url" alt="@(string.IsNullOrEmpty(photo.Caption) ? tour.Title : photo.Caption)" loading="@(i == 0 ? "eager" : "lazy")" />
+                            @if (!string.IsNullOrEmpty(photo.Caption))
+                            {
+                                <span class="gallery-caption">@photo.Caption</span>
+                            }
+                            @if (i == Math.Min(content.Gallery.Count, 5) - 1)
+                            {
+                                <span class="gallery-count">@Icons.Get("camera", 15) @content.Gallery.Count фото</span>
+                            }
+                        </button>
+                    }
+                </div>
+            }
+
+            <div class="content-card">
+                <h2>О туре</h2>
+                @if (content.Intro.Count == 0)
+                {
+                    <p class="lead-text mb-0">Подробная программа тура появится совсем скоро. Свяжитесь с агентом, чтобы узнать детали.</p>
+                }
+                else
+                {
+                    foreach (var paragraph in content.Intro)
+                    {
+                        <p class="lead-text">@paragraph</p>
+                    }
+                }
+
+                @if (content.Highlights.Count > 0)
+                {
+                    <div class="highlights">
+                        @foreach (var item in content.Highlights)
+                        {
+                            <div class="highlight">@Icons.Get("sparkles", 18)<span>@item</span></div>
+                        }
+                    </div>
+                }
+
+                @foreach (var block in content.Other)
+                {
+                    <h3 class="sub-title">@block.Title</h3>
+                    foreach (var line in block.Lines)
+                    {
+                        <p class="text-body-secondary">@line</p>
+                    }
+                }
+            </div>
+
+            @if (content.Program.Count > 0)
+            {
+                <div class="content-card">
+                    <div class="d-flex justify-content-between align-items-baseline mb-3">
+                        <h2 class="mb-0">Программа по дням</h2>
+                        <span class="text-muted small">@Display.Nights(tour.DurationDays)</span>
+                    </div>
+                    <ol class="timeline">
+                        @foreach (var day in content.Program)
+                        {
+                            <li>
+                                <span class="timeline-label">@day.Label</span>
+                                <div class="timeline-title">@day.Title</div>
+                                @if (!string.IsNullOrEmpty(day.Text))
+                                {
+                                    <p>@day.Text</p>
+                                }
+                            </li>
+                        }
+                    </ol>
+                </div>
+            }
+
+            <div class="content-card">
+                <div class="row g-4">
+                    <div class="@(content.Excluded.Count > 0 ? "col-md-6" : "col-12")">
+                        <h2 class="h5">В стоимость входит</h2>
+                        <ul class="check-list">
+                            @foreach (var item in content.Included.Count > 0 ? content.Included : DefaultIncluded)
+                            {
+                                <li>@Icons.Get("check", 18)<span>@item</span></li>
+                            }
+                        </ul>
+                    </div>
+                    @if (content.Excluded.Count > 0)
+                    {
+                        <div class="col-md-6">
+                            <h2 class="h5">Оплачивается отдельно</h2>
+                            <ul class="check-list is-excluded">
+                                @foreach (var item in content.Excluded)
+                                {
+                                    <li>@Icons.Get("minus", 18)<span>@item</span></li>
+                                }
+                            </ul>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="content-card" id="reviews">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h2 class="mb-0">Отзывы</h2>
+                    <span class="text-muted">@Display.Reviews(tour.ReviewsCount)</span>
+                </div>
+
+                @if (tour.ReviewsCount > 0)
+                {
+                    <div class="rating-summary">
+                        <div class="big">@Display.Rating(tour.AverageRating)</div>
+                        <div><partial name="_Stars" model="tour.AverageRating" /><div class="small text-muted">@Display.Reviews(tour.ReviewsCount) от туристов с подтверждённой бронью</div></div>
+                    </div>
+                }
+
+                @if (Model.Eligibility?.CanReview == true)
+                {
+                    <form method="post" asp-page-handler="Review" asp-route-id="@tour.Id" class="border rounded-4 p-3 mb-3 bg-light-subtle">
+                        <div class="fw-semibold mb-2">Поделитесь впечатлениями</div>
+                        <div class="star-input mb-2" role="radiogroup" aria-label="Оценка">
+                            @for (var i = 5; i >= 1; i--)
+                            {
+                                <input type="radio" id="star@(i)" name="Review.Rating" value="@i" checked="@(i == 5)" />
+                                <label for="star@(i)" title="@i">@Icons.Get("star", 28)</label>
+                            }
+                        </div>
+                        <textarea class="form-control mb-2" name="Review.Comment" rows="3" maxlength="1000" placeholder="Что понравилось больше всего? Что посоветуете другим туристам?"></textarea>
+                        <button class="btn btn-primary" type="submit">Опубликовать отзыв</button>
+                    </form>
+                }
+                else if (isAuth && Model.Eligibility?.Reason is { } reason)
+                {
+                    <div class="flash flash-info">@Icons.Get("sparkles", 18)<span>@reason</span></div>
+                }
+
+                @if (Model.Reviews.Items.Count == 0)
+                {
+                    <p class="text-muted mb-0">Пока нет отзывов. Отзывы могут оставлять туристы с подтверждённой бронью этого тура.</p>
+                }
+                else
+                {
+                    foreach (var review in Model.Reviews.Items)
+                    {
+                        <div class="review">
+                            <div class="review-head">
+                                <span class="avatar">@(review.AuthorName.Length > 0 ? review.AuthorName[0] : 'Т')</span>
+                                <div>
+                                    <div class="fw-semibold">@review.AuthorName</div>
+                                    <div class="small text-muted">@Display.Date(review.CreatedAtUtc)</div>
+                                </div>
+                                <div class="ms-auto"><partial name="_Stars" model="(double)review.Rating" /></div>
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(review.Comment))
+                            {
+                                <p class="mb-0 text-body-secondary">@review.Comment</p>
+                            }
+                        </div>
+                    }
+                    <partial name="_Pager" model="@(new PagerModel(Model.Reviews.Page, Model.Reviews.TotalPages, "/Tours/Details", new Dictionary<string, string?> { ["id"] = tour.Id.ToString() }))" />
+                }
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="booking-card">
+                <div class="d-flex align-items-end justify-content-between mb-3">
+                    <div><div class="small text-muted">Цена за туриста</div><div class="price">@Display.Price(tour.Price)</div></div>
+                    @if (tour.AvailableSeats is > 0 and <= 5)
+                    {
+                        <span class="chip chip-warn">Осталось @Display.Seats(tour.AvailableSeats)</span>
+                    }
+                </div>
+
+                @if (!Model.CanBook)
+                {
+                    <div class="flash flash-info mb-0">@Icons.Get("clock", 18)<span>@(tour.AvailableSeats == 0 ? "Все места распроданы. Загляните позже — места иногда освобождаются." : "Бронирование этого тура закрыто.")</span></div>
+                }
+                else if (!isAuth)
+                {
+                    <p class="text-muted">Войдите или зарегистрируйтесь, чтобы забронировать тур — это займёт меньше минуты.</p>
+                    <div class="d-grid gap-2">
+                        <a class="btn btn-accent btn-lg" href="/Account/Login?returnUrl=/Tours/Details/@tour.Id">Войти и забронировать</a>
+                        <a class="btn btn-light" href="/Account/Register?returnUrl=/Tours/Details/@tour.Id">Создать аккаунт</a>
+                    </div>
+                }
+                else
+                {
+                    <form method="post" asp-page-handler="Book" asp-route-id="@tour.Id">
+                        <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+                        <div class="mb-3">
+                            <label class="form-label" asp-for="Booking.CustomerName">Имя туриста (как в паспорте)</label>
+                            <input class="form-control" asp-for="Booking.CustomerName" />
+                            <span asp-validation-for="Booking.CustomerName"></span>
+                        </div>
+                        @if (User.IsStaff())
+                        {
+                            <div class="mb-3">
+                                <label class="form-label" asp-for="Booking.CustomerEmail">Email клиента</label>
+                                <input class="form-control" asp-for="Booking.CustomerEmail" placeholder="Оставьте пустым, чтобы оформить на себя" />
+                                <span asp-validation-for="Booking.CustomerEmail"></span>
+                            </div>
+                        }
+                        <div class="mb-3">
+                            <label class="form-label" for="seats">Количество мест</label>
+                            <div class="qty" data-qty data-price="@tour.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)">
+                                <button type="button" data-step="-1" aria-label="Меньше">−</button>
+                                <input id="seats" name="Booking.Seats" type="number" min="1" max="@maxSeats" value="@Math.Min(Model.Booking.Seats, maxSeats)" />
+                                <button type="button" data-step="1" aria-label="Больше">+</button>
+                            </div>
+                            <span asp-validation-for="Booking.Seats"></span>
+                        </div>
+                        <div class="summary-row"><span data-seats-label>@Display.Price(tour.Price) × @Model.Booking.Seats</span><span data-total>@Display.Price(tour.Price * Model.Booking.Seats)</span></div>
+                        <div class="summary-row"><span>Сервисный сбор</span><span class="text-success">0 $</span></div>
+                        <div class="summary-row total"><span>Итого</span><span data-total>@Display.Price(tour.Price * Model.Booking.Seats)</span></div>
+                        <div class="d-grid mt-3"><button class="btn btn-accent btn-lg" type="submit">@Icons.Get("ticket") Забронировать</button></div>
+                    </form>
+                    <div class="trust">@Icons.Get("shield", 16) Бесплатная отмена до начала тура</div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (content.Gallery.Count > 0)
+{
+    <div class="lightbox" data-lightbox hidden>
+        <button type="button" class="lightbox-close" data-close aria-label="Закрыть">@Icons.Get("x", 26)</button>
+        <button type="button" class="lightbox-nav prev" data-step="-1" aria-label="Предыдущее фото">@Icons.Get("chevron-left", 30)</button>
+        <figure>
+            <img alt="" />
+            <figcaption><span data-caption></span><small data-credit></small></figcaption>
+        </figure>
+        <button type="button" class="lightbox-nav next" data-step="1" aria-label="Следующее фото">@Icons.Get("chevron-right", 30)</button>
+    </div>
+}
+
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

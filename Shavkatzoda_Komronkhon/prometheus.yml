@@ -1,0 +1,9 @@
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: 'travelagency-api'
+    metrics_path: '/metrics'
+    static_configs:
+      # API, запущенный на хосте (dotnet run), и API в контейнере (профиль app).
+      - targets: ['host.docker.internal:5020', 'api:8080']
