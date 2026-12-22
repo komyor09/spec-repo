@@ -12,6 +12,11 @@ public partial class PatientForm : Form
         _patient = patient;
         InitializeComponent();
 
+        UiTheme.ApplyForm(this);
+        UiTheme.ApplyPrimaryButton(btnOk);
+        UiTheme.ApplyButton(btnCancel);
+        UiTheme.PlaceDialogButtons(this, btnOk, btnCancel, btnOk.Top);
+
         dtpBirthDate.MaxDate = DateTime.Today;
 
         if (patient == null)

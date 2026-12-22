@@ -21,18 +21,35 @@ public sealed class ClinicService
     public ClinicService(string filePath)
     {
         _filePath = filePath;
-        _data = Load();
+
+        // Демо-данные добавляем только при самом первом запуске — когда файла ещё нет.
+        // Если файл есть, а пациентов в нём нет, значит их удалил пользователь: возвращать
+        // демо-людей нельзя.
+        bool firstRun = !File.Exists(_filePath);
+
+        _data = Load(out bool fileWasBroken);
 
         Doctors = CreateDoctors();
 
         _nextPatientId = NextId(_data.Patients.Select(item => item.Id));
         _nextAppointmentId = NextId(_data.Appointments.Select(item => item.Id));
 
-        if (_data.Patients.Count == 0)
+        if (fileWasBroken)
         {
-            AddDefaultData();   // база пустая — значит это первый запуск
+            // Испорченный файл не затираем молча: он сохранён рядом под именем .broken.
+            StartupMessage =
+                "Файл данных был повреждён. Его копия сохранена рядом как " +
+                $"«{Path.GetFileName(_filePath)}.broken», база заполнена демонстрационными данными.";
+        }
+
+        if (firstRun || fileWasBroken)
+        {
+            AddDefaultData();
         }
     }
+
+    // Сообщение для пользователя после запуска (например, файл данных был испорчен).
+    public string? StartupMessage { get; }
 
     // Врачи всегда одни и те же: они заданы в коде, а не в файле.
     public List<Doctor> Doctors { get; }
@@ -54,9 +71,15 @@ public sealed class ClinicService
         }
 
         string text = query.Trim();
+
+        // Если в запросе есть цифры, телефон сравниваем только по цифрам:
+        // «+992 90 100…» и «900100…» найдут одного и того же пациента.
+        string digits = Patient.NormalizePhone(text);
+
         return _data.Patients.Where(patient =>
             patient.FullName.Contains(text, StringComparison.OrdinalIgnoreCase) ||
-            patient.Phone.Contains(text, StringComparison.OrdinalIgnoreCase));
+            patient.Phone.Contains(text, StringComparison.OrdinalIgnoreCase) ||
+            (digits.Length >= 3 && patient.Phone.Contains(digits)));
     }
 
     public Patient AddPatient(string fullName, string phone, DateOnly birthDate)
@@ -92,10 +115,13 @@ public sealed class ClinicService
     {
         Patient patient = FindPatient(patientId) ?? throw new ArgumentException("Пациент не найден.");
 
-        bool hasAppointments = _data.Appointments.Any(item => item.PatientId == patientId && item.IsActive);
+        // Удалять можно только пациента без записей. Даже отменённая запись — часть истории:
+        // без пациента в ней остался бы прочерк вместо ФИО.
+        bool hasAppointments = _data.Appointments.Any(item => item.PatientId == patientId);
         if (hasAppointments)
         {
-            throw new ArgumentException("У пациента есть активные записи — сначала отмените их.");
+            throw new ArgumentException(
+                "У пациента есть записи (даже отменённые) — удалить его нельзя, история приёмов сохраняется.");
         }
 
         _data.Patients.Remove(patient);
@@ -111,16 +137,11 @@ public sealed class ClinicService
         }
 
         List<int> freeSlots = new List<int>();
-        DateOnly today = DateOnly.FromDateTime(DateTime.Today);
-        if (date < today)
-        {
-            return freeSlots;
-        }
 
         for (int hour = FirstHour; hour <= LastHour; hour++)
         {
-            // На сегодня уже прошедшие часы не предлагаем.
-            if (date == today && hour <= DateTime.Now.Hour)
+            // Прошедшие часы (и вся прошедшая дата) не предлагаются.
+            if (IsPast(date, hour))
             {
                 continue;
             }
@@ -181,14 +202,30 @@ public sealed class ClinicService
         return appointment;
     }
 
+    // Время приёма уже прошло?
+    public static bool IsPast(DateOnly date, int hour)
+    {
+        DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+        return date < today || (date == today && hour <= DateTime.Now.Hour);
+    }
+
     public void Cancel(int appointmentId)
     {
-        Appointment? appointment = _data.Appointments
-            .FirstOrDefault(item => item.Id == appointmentId && item.IsActive);
+        Appointment? appointment = _data.Appointments.FirstOrDefault(item => item.Id == appointmentId);
 
         if (appointment == null)
         {
-            throw new ArgumentException("Активная запись не найдена.");
+            throw new ArgumentException("Запись не найдена.");
+        }
+
+        if (appointment.IsCancelled)
+        {
+            throw new ArgumentException("Эта запись уже отменена.");
+        }
+
+        if (IsPast(appointment.Date, appointment.Hour))
+        {
+            throw new ArgumentException("Приём уже прошёл — отменять его нельзя.");
         }
 
         appointment.IsCancelled = true;
@@ -209,9 +246,12 @@ public sealed class ClinicService
         File.WriteAllText(_filePath, JsonSerializer.Serialize(_data, options));
     }
 
-    // Читает файл при запуске. Если файла нет или он испорчен — пустая база
-    private ClinicData Load()
+    // Читает файл при запуске. Если файла нет — пустая база.
+    // Если файл испорчен — откладываем его копию рядом (.broken) и начинаем с пустой базы.
+    private ClinicData Load(out bool fileWasBroken)
     {
+        fileWasBroken = false;
+
         if (!File.Exists(_filePath))
         {
             return new ClinicData();
@@ -224,7 +264,19 @@ public sealed class ClinicService
         }
         catch (Exception)
         {
-            // Файл испорчен или не подходит по формату — начинаем с пустой базы.
+            // Файл испорчен или не подходит по формату. Чтобы не потерять его безвозвратно,
+            // переименовываем в clinic-data.json.broken — дальше пойдёт новая база.
+            fileWasBroken = true;
+
+            try
+            {
+                File.Move(_filePath, _filePath + ".broken", overwrite: true);
+            }
+            catch (Exception)
+            {
+                // Не смогли переименовать — просто продолжаем с пустой базы.
+            }
+
             return new ClinicData();
         }
     }
