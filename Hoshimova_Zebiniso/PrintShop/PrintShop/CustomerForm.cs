@@ -1,37 +1,37 @@
-using System.Windows;
 using PrintShop.Models;
 
 namespace PrintShop;
 
 /// <summary>Окно добавления клиента.</summary>
-public partial class CustomerWindow : Window
+public partial class CustomerForm : Form
 {
-    public CustomerWindow()
+    public CustomerForm()
     {
         InitializeComponent();
+        cmbType.SelectedIndex = 0;
     }
 
     /// <summary>Созданный клиент (заполняется при нажатии "Сохранить").</summary>
     public Customer? Result { get; private set; }
 
-    private void Save_Click(object sender, RoutedEventArgs e)
+    private void btnSave_Click(object sender, EventArgs e)
     {
         try
         {
             // В зависимости от выбора создаём объект нужного класса-наследника.
             Customer customer;
-            if (TypeBox.SelectedIndex == 1)
+            if (cmbType.SelectedIndex == 1)
                 customer = new CompanyCustomer();
             else
                 customer = new PersonCustomer();
 
-            customer.Name = NameBox.Text;     // свойство само проверит, что имя не пустое
-            customer.Phone = PhoneBox.Text;
+            customer.Name = txtName.Text;     // свойство само проверит, что имя не пустое
+            customer.Phone = txtPhone.Text;
 
             Result = customer;
-            DialogResult = true;
+            DialogResult = DialogResult.OK;
         }
-        catch (Exception ex)
+        catch (ArgumentException ex)
         {
             MessageBox.Show(ex.Message);
         }

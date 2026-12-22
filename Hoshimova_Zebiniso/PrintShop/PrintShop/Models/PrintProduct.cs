@@ -19,7 +19,7 @@ public abstract class PrintProduct : IPriced
         set
         {
             if (value < 1)
-                throw new ArgumentException("Тираж должен быть не меньше 1.");
+                throw new OrderValidationException("Тираж должен быть не меньше 1.");
             _quantity = value;
         }
     }

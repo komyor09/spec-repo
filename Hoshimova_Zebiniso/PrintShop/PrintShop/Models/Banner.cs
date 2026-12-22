@@ -16,7 +16,7 @@ public class Banner : PrintProduct
         set
         {
             if (value <= 0)
-                throw new ArgumentException("Ширина баннера должна быть больше 0.");
+                throw new OrderValidationException("Ширина баннера должна быть больше 0.");
             _width = value;
         }
     }
@@ -28,7 +28,7 @@ public class Banner : PrintProduct
         set
         {
             if (value <= 0)
-                throw new ArgumentException("Высота баннера должна быть больше 0.");
+                throw new OrderValidationException("Высота баннера должна быть больше 0.");
             _height = value;
         }
     }

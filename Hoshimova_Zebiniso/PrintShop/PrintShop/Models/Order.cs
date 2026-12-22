@@ -11,26 +11,24 @@ public enum OrderStatus
 }
 
 /// <summary>
-/// ЗАКАЗ: какой клиент, какое изделие и на каком этапе заказ сейчас.
+/// ЗАКАЗ: клиент, список изделий (позиций), оплаты и текущий этап.
 /// Реализует интерфейс IPriced — у заказа тоже есть цена.
+/// КОМПОЗИЦИЯ: заказ "состоит из" позиций и оплат и сам управляет этими списками.
 /// </summary>
 public class Order : IPriced
 {
-    public Order(Customer customer, PrintProduct product)
+    // Закрытые списки: снаружи их нельзя изменить напрямую, только через AddItem/AddPayment.
+    private readonly List<PrintProduct> _items = new List<PrintProduct>();
+    private readonly List<Payment> _payments = new List<Payment>();
+
+    public Order(Customer customer)
     {
         Customer = customer;
-        Product = product;
     }
 
     public int Id { get; set; }
 
     public Customer Customer { get; }
-
-    /// <summary>
-    /// Изделие. Тип — базовый класс PrintProduct, а внутри лежит
-    /// BusinessCard, Flyer или Banner (это и есть ПОЛИМОРФИЗМ).
-    /// </summary>
-    public PrintProduct Product { get; }
 
     public DateTime CreatedAt { get; set; } = DateTime.Now;
 
@@ -40,15 +38,64 @@ public class Order : IPriced
     /// </summary>
     public OrderStatus Status { get; private set; } = OrderStatus.New;
 
-    /// <summary>Цена заказа = цена изделия. Изделие само знает, как посчитать свою цену.</summary>
+    /// <summary>
+    /// Позиции заказа. Тип элементов — базовый класс PrintProduct, а внутри лежат
+    /// BusinessCard, Flyer или Banner (это и есть ПОЛИМОРФИЗМ).
+    /// IReadOnlyList — список можно читать, но нельзя менять снаружи.
+    /// </summary>
+    public IReadOnlyList<PrintProduct> Items => _items;
+
+    public IReadOnlyList<Payment> Payments => _payments;
+
+    /// <summary>
+    /// СОБЫТИЕ: срабатывает каждый раз, когда меняется статус заказа.
+    /// Главное окно "подписывается" на него, сохраняет статус в базу и обновляет таблицу.
+    /// </summary>
+    public event Action<Order>? StatusChanged;
+
+    /// <summary>Добавить изделие в заказ. Менять можно только новый заказ.</summary>
+    public void AddItem(PrintProduct product)
+    {
+        if (Status != OrderStatus.New)
+            throw new OrderValidationException("Менять состав можно только у нового заказа.");
+        _items.Add(product);
+    }
+
+    /// <summary>Проверка перед сохранением: в заказе должно быть хотя бы одно изделие.</summary>
+    public void Validate()
+    {
+        if (_items.Count == 0)
+            throw new OrderValidationException("Добавьте в заказ хотя бы одно изделие.");
+    }
+
+    /// <summary>
+    /// Цена заказа = сумма цен всех позиций (LINQ: Sum).
+    /// Каждое изделие само знает, как посчитать свою цену.
+    /// </summary>
     public decimal GetPrice()
     {
-        return Product.GetPrice();
+        return _items.Sum(item => item.GetPrice());
+    }
+
+    /// <summary>Сколько уже оплачено (сумма всех оплат).</summary>
+    public decimal PaidAmount => _payments.Sum(payment => payment.Amount);
+
+    /// <summary>Долг клиента = цена − оплачено.</summary>
+    public decimal Debt => GetPrice() - PaidAmount;
+
+    /// <summary>Принять оплату. Нельзя заплатить больше долга или за отменённый заказ.</summary>
+    public void AddPayment(Payment payment)
+    {
+        if (Status == OrderStatus.Cancelled)
+            throw new OrderValidationException("Отменённый заказ оплатить нельзя.");
+        if (payment.Amount > Debt)
+            throw new OrderValidationException("Сумма больше долга. Долг: " + Debt.ToString("N2") + " сом.");
+        _payments.Add(payment);
     }
 
     // Свойства для показа в таблице (Binding в MainWindow.xaml):
     public string CustomerName => Customer.Name;
-    public string ProductText => Product.Description;
+    public string ProductText => string.Join("; ", _items.Select(item => item.Description));
     public decimal Price => GetPrice();
 
     /// <summary>Статус по-русски.</summary>
@@ -71,24 +118,38 @@ public class Order : IPriced
     public void NextStatus()
     {
         if (Status == OrderStatus.New)
-            Status = OrderStatus.Printing;
+            ChangeStatus(OrderStatus.Printing);
         else if (Status == OrderStatus.Printing)
-            Status = OrderStatus.Ready;
+            ChangeStatus(OrderStatus.Ready);
         else if (Status == OrderStatus.Ready)
-            Status = OrderStatus.Issued;
+        {
+            // Бизнес-правило: выдать клиенту можно только полностью оплаченный заказ.
+            if (Debt > 0)
+                throw new OrderValidationException("Нельзя выдать неоплаченный заказ. Долг: " + Debt.ToString("N2") + " сом.");
+            ChangeStatus(OrderStatus.Issued);
+        }
         else
-            throw new InvalidOperationException("Заказ уже завершён.");
+            throw new OrderValidationException("Заказ уже завершён.");
     }
 
     /// <summary>Отмена — можно только пока заказ новый (ещё не начали печатать).</summary>
     public void Cancel()
     {
         if (Status != OrderStatus.New)
-            throw new InvalidOperationException("Отменить можно только новый заказ.");
-        Status = OrderStatus.Cancelled;
+            throw new OrderValidationException("Отменить можно только новый заказ.");
+        if (PaidAmount > 0)
+            throw new OrderValidationException("По заказу уже есть оплата — отменить его нельзя.");
+        ChangeStatus(OrderStatus.Cancelled);
     }
 
-    /// <summary>Установка статуса при чтении из базы данных (без проверок).</summary>
+    /// <summary>Меняет статус и вызывает событие StatusChanged ("?." — только если есть подписчики).</summary>
+    private void ChangeStatus(OrderStatus newStatus)
+    {
+        Status = newStatus;
+        StatusChanged?.Invoke(this);
+    }
+
+    /// <summary>Установка статуса при чтении из базы данных (без проверок и без события).</summary>
     public void LoadStatus(OrderStatus status)
     {
         Status = status;

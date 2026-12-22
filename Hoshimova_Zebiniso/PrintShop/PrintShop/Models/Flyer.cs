@@ -15,7 +15,7 @@ public class Flyer : PrintProduct
         set
         {
             if (value != "A4" && value != "A5" && value != "A6")
-                throw new ArgumentException("Формат листовки может быть только A4, A5 или A6.");
+                throw new OrderValidationException("Формат листовки может быть только A4, A5 или A6.");
             _format = value;
         }
     }
