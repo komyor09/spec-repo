@@ -1,7 +1,8 @@
 namespace ClinicApp;
 
 // Окно записи пациента на приём.
-public partial class AppointmentForm : Form
+// Наследуется от BaseForm: оформление и показ сообщений уже есть там.
+public partial class AppointmentForm : BaseForm
 {
     private readonly ClinicService _clinic;
     private readonly List<int> _freeSlots = new();
@@ -13,7 +14,7 @@ public partial class AppointmentForm : Form
         _clinic = clinic;
         InitializeComponent();
 
-        UiTheme.ApplyForm(this);
+        ApplyTheme();
         UiTheme.ApplyPrimaryButton(btnOk);
         UiTheme.ApplyButton(btnCancel);
         lblPrice.ForeColor = UiTheme.Accent;
@@ -84,14 +85,16 @@ public partial class AppointmentForm : Form
         }
 
         DateOnly date = DateOnly.FromDateTime(dtpDate.Value);
+
+        // Цикл foreach по свободным часам врача (тема 3.2).
         foreach (int hour in _clinic.GetFreeSlots(doctor.Id, date))
         {
             _freeSlots.Add(hour);
-            lstSlots.Items.Add(hour + ":00");
+            lstSlots.Items.Add(Formats.Slot(hour));
         }
 
         _noSlots.Visible = _freeSlots.Count == 0;
-        lblPrice.Text = "Цена приёма: " + doctor.VisitPrice.ToString("0") + " руб.";
+        lblPrice.Text = "Цена приёма: " + Formats.Price(doctor.VisitPrice);
     }
 
     private void cmbDoctor_SelectedIndexChanged(object sender, EventArgs e)
@@ -108,37 +111,34 @@ public partial class AppointmentForm : Form
     {
         if (cmbPatient.SelectedItem is not Patient patient || cmbDoctor.SelectedItem is not Doctor doctor)
         {
-            MessageBox.Show("Выберите пациента и врача.", "Проверьте данные", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            ShowWarning("Выберите пациента и врача.");
             return;
         }
 
         if (lstSlots.SelectedIndex < 0)
         {
-            MessageBox.Show("Выберите время приёма.", "Проверьте данные", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            ShowWarning("Выберите время приёма.");
             return;
         }
 
-        try
-        {
-            int hour = _freeSlots[lstSlots.SelectedIndex];
-            DateOnly date = DateOnly.FromDateTime(dtpDate.Value);
-            Appointment appointment = _clinic.Book(patient.Id, doctor.Id, date, hour);
+        int hour = _freeSlots[lstSlots.SelectedIndex];
+        DateOnly date = DateOnly.FromDateTime(dtpDate.Value);
 
-            MessageBox.Show(
-                $"Запись №{appointment.Id} оформлена.\n\n" +
-                $"Пациент: {patient.FullName}\n" +
-                $"Врач: {doctor.FullName}, {doctor.Specialty}, кабинет {doctor.Cabinet}\n" +
-                $"Дата и время: {date:dd.MM.yyyy}, {hour}:00\n" +
-                $"Стоимость: {appointment.Price:0} руб.",
-                "Поликлиника",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
-
-            DialogResult = DialogResult.OK;
-        }
-        catch (ArgumentException exception)
+        // Try-паттерн (тема 12.2): ошибка возвращается как текст, без исключения.
+        if (!_clinic.TryBook(patient.Id, doctor.Id, date, hour, out Appointment? appointment, out string? error)
+            || appointment == null)
         {
-            MessageBox.Show(exception.Message, "Проверьте данные", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            ShowWarning(error ?? "Не удалось записаться.");
+            return;
         }
+
+        ShowInfo(
+            $"Запись №{appointment.Id} оформлена.\n\n" +
+            $"Пациент: {appointment.Patient.FullName}\n" +
+            $"Врач: {appointment.Doctor.FullName}, {appointment.Doctor.Specialty}, кабинет {appointment.Doctor.Cabinet}\n" +
+            $"Когда: {Formats.Day(appointment.Date, _clinic.Clock)}, {Formats.Slot(appointment.Hour)}–{appointment.EndTime:HH:mm}\n" +
+            $"Стоимость: {Formats.Price(appointment.Price)}");
+
+        DialogResult = DialogResult.OK;
     }
 }

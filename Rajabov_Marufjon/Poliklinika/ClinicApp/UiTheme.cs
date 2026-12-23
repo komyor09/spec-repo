@@ -19,6 +19,15 @@ public static class UiTheme
     public static readonly Font BaseFont = new Font("Segoe UI", 10f);
     public static readonly Font BoldFont = new Font("Segoe UI", 10f, FontStyle.Bold);
 
+    // Цвета статусов записи: массив из трёх цветов — по одному на статус (тема 3.3).
+    // Порядок совпадает с перечислением AppointmentStatus: Planned, Completed, Cancelled.
+    private static readonly Color[] StatusColors =
+    {
+        Accent,   // запланирована
+        Muted,    // приём прошёл
+        Danger    // отменена
+    };
+
     // Общее для формы: шрифт, цвет фона, иконка программы.
     public static void ApplyForm(Form form)
     {
@@ -116,16 +125,29 @@ public static class UiTheme
         }
     }
 
-    // Строки с указанным значением в колонке — серым текстом (отменённые записи).
-    public static void MuteRows(DataGridView grid, int columnIndex, string value)
+    // Красит текст в колонке статуса: цвет берётся из массива StatusColors по номеру статуса.
+    public static void ColorStatusColumn(DataGridView grid, int columnIndex)
     {
         foreach (DataGridViewRow row in grid.Rows)
         {
-            if (row.Cells[columnIndex].Value?.ToString() == value)
+            string text = row.Cells[columnIndex].Value?.ToString() ?? "";
+
+            // Текст статуса → его номер в перечислении AppointmentStatus.
+            int index = text switch
             {
-                row.DefaultCellStyle.ForeColor = Muted;
-                row.DefaultCellStyle.SelectionForeColor = Color.White;
+                Formats.StatusPlanned => (int)AppointmentStatus.Planned,
+                Formats.StatusCompleted => (int)AppointmentStatus.Completed,
+                Formats.StatusCancelled => (int)AppointmentStatus.Cancelled,
+                _ => -1
+            };
+
+            if (index >= 0)
+            {
+                row.Cells[columnIndex].Style.ForeColor = StatusColors[index];
+                row.Cells[columnIndex].Style.SelectionForeColor = Color.White;
             }
+
+            row.DefaultCellStyle.SelectionForeColor = Color.White;
         }
     }
 

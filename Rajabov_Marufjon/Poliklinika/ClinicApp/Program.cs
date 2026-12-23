@@ -1,6 +1,6 @@
 namespace ClinicApp;
 
-// Точка входа приложения.
+// Точка входа приложения и сборка всех частей программы (тема 14.1: инверсия зависимостей).
 internal static class Program
 {
     [STAThread]
@@ -20,10 +20,18 @@ internal static class Program
 
         ApplicationConfiguration.Initialize();
 
-        // Файл данных лежит рядом с программой (в папке с exe-файлом).
-        string dataFile = Path.Combine(AppContext.BaseDirectory, "clinic-data.json");
-        ClinicService clinic = new ClinicService(dataFile);
+        // Композиционный корень: только здесь видно, какие именно классы стоят за интерфейсами.
+        // Сервис получает готовые части через конструктор и не знает, откуда они взялись.
+        string folder = AppContext.BaseDirectory;
 
-        Application.Run(new MainForm(clinic));
+        IClock clock = new SystemClock();
+        string dataFile = Path.Combine(folder, JsonClinicStorage.FileName);
+        IClinicStorage storage = new BackupClinicStorage(new JsonClinicStorage(dataFile), dataFile);
+        INotificationService notifications = new FileNotificationService(folder, clock);
+
+        ClinicService clinic = new ClinicService(storage, clock, notifications);
+        IStatisticsService statistics = new ClinicStatistics(clinic);
+
+        Application.Run(new MainForm(clinic, statistics));
     }
 }

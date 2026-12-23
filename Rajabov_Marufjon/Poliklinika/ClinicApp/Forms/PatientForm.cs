@@ -1,7 +1,8 @@
 namespace ClinicApp;
 
 // Окно добавления и изменения пациента.
-public partial class PatientForm : Form
+// Наследуется от BaseForm: оформление и показ сообщений уже есть там.
+public partial class PatientForm : BaseForm
 {
     private readonly ClinicService _clinic;
     private readonly Patient? _patient;
@@ -12,7 +13,7 @@ public partial class PatientForm : Form
         _patient = patient;
         InitializeComponent();
 
-        UiTheme.ApplyForm(this);
+        ApplyTheme();
         UiTheme.ApplyPrimaryButton(btnOk);
         UiTheme.ApplyButton(btnCancel);
         UiTheme.PlaceDialogButtons(this, btnOk, btnCancel, btnOk.Top);
@@ -50,10 +51,10 @@ public partial class PatientForm : Form
 
             DialogResult = DialogResult.OK;
         }
-        catch (ArgumentException exception)
+        catch (ClinicException exception)
         {
-            // Все проверки делает класс Patient — форма только показывает сообщение.
-            MessageBox.Show(exception.Message, "Проверьте данные", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            // Все проверки делают классы Patient и ClinicService — форма только показывает сообщение.
+            ShowError(exception);
         }
     }
 }
