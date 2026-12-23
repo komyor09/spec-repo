@@ -2,17 +2,21 @@ using System.Text.Json.Serialization;
 
 namespace ClinicApp;
 
+// ============================================================================
+// МОДЕЛИ ПРЕДМЕТНОЙ ОБЛАСТИ: пациенты, врачи, записи на приём.
+// Здесь только данные и правила над ними; работу с файлом делает ClinicService.
+// ============================================================================
 
 // Общие данные человека (пациента или врача).
-// Класс абстрактный: нельзя создать "человека вообще" — только пациента или врача.
-
+// Класс абстрактный: нельзя создать «человека вообще» — только пациента или врача.
 public abstract class Person
 {
-    public int Id { get; set; }
+    // Номер присваивает ClinicService при добавлении, поэтому set — internal.
+    public int Id { get; internal set; }
 
     private string _fullName = "";
 
-    // ФИО. Инкапсуляция: свойство само проверяет данные.
+    // ФИО. Инкапсуляция: свойство само проверяет данные (тема 6.1).
     public string FullName
     {
         get => _fullName;
@@ -21,17 +25,17 @@ public abstract class Person
             string name = (value ?? "").Trim();
             if (name.Length < 5)
             {
-                throw new ArgumentException("Укажите ФИО полностью.");
+                throw new ValidationException("Укажите ФИО полностью.");
             }
 
             _fullName = name;
         }
     }
 
-    // Полиморфизм: каждый наследник выводит себя по-своему.
+    // Полиморфизм: каждый наследник выводит себя по-своему (тема 8).
     public abstract string GetDisplayInfo();
 
-    // Благодаря этому список в форме показывает человека красиво.
+    // Благодаря этому списки показывают человека красиво.
     public override string ToString() => GetDisplayInfo();
 }
 
@@ -50,7 +54,7 @@ public sealed class Patient : Person
             string digits = NormalizePhone(value);
             if (digits.Length < 9 || digits.Length > 15)
             {
-                throw new ArgumentException("Телефон должен содержать от 9 до 15 цифр.");
+                throw new ValidationException("Телефон должен содержать от 9 до 15 цифр.");
             }
 
             _phone = digits;
@@ -64,14 +68,14 @@ public sealed class Patient : Person
         {
             if (value > DateOnly.FromDateTime(DateTime.Today))
             {
-                throw new ArgumentException("Дата рождения не может быть в будущем.");
+                throw new ValidationException("Дата рождения не может быть в будущем.");
             }
 
             _birthDate = value;
         }
     }
 
-    // Возраст считается сам, хранить его не нужно.
+    // Возраст считается сам, хранить его не нужно (вычисляемое свойство, тема 5.2).
     [JsonIgnore]
     public int Age
     {
@@ -83,7 +87,7 @@ public sealed class Patient : Person
         }
     }
 
-    // Оставляет в телефоне только цифры.
+    // Оставляет в телефоне только цифры (алгоритм скрыт внутри метода, тема 6.2).
     public static string NormalizePhone(string phone) =>
         new string((phone ?? "").Where(char.IsDigit).ToArray());
 
@@ -172,33 +176,117 @@ public sealed class Dentist : Doctor
     public override int VisitMinutes => 45;
 }
 
+// Статус записи (тема 2.3: перечисление вместо набора строк и флажков).
+public enum AppointmentStatus
+{
+    Planned,     // запланирована (приём ещё впереди)
+    Completed,   // приём уже прошёл
+    Cancelled    // отменена
+}
+
 // Запись пациента на приём к врачу.
+// Все свойства снаружи только читаются: состояние меняется только методами.
 public sealed class Appointment
 {
-    public int Id { get; set; }
+    // Конструктор вызывается из ClinicService (после проверок) и из хранилища (при чтении файла).
+    // Цена запоминается на момент записи: если врач потом поднимет цену, старая запись не изменится.
+    public Appointment(
+        int id,
+        Patient patient,
+        Doctor doctor,
+        DateOnly date,
+        int hour,
+        decimal price,
+        bool isCancelled = false)
+    {
+        Id = id;
+        Patient = patient;
+        Doctor = doctor;
+        PatientId = patient.Id;
+        DoctorId = doctor.Id;
+        Date = date;
+        Hour = hour;
+        Price = price;
+        IsCancelled = isCancelled;
+    }
 
-    public int PatientId { get; set; }
+    public int Id { get; }
 
-    public int DoctorId { get; set; }
+    public int PatientId { get; }
 
-    public DateOnly Date { get; set; }
+    public int DoctorId { get; }
+
+    public DateOnly Date { get; }
 
     // Час приёма (с 9 до 15).
-    public int Hour { get; set; }
+    public int Hour { get; }
 
     // Цена на момент записи.
-    public decimal Price { get; set; }
+    public decimal Price { get; }
 
-    public bool IsCancelled { get; set; }
+    // Отменена ли запись. Меняется только методом Cancel (тема 6.1).
+    public bool IsCancelled { get; private set; }
+
+    // Ссылки на пациента и врача (тема 10.2: связь «запись — врач»).
+    // В файл они не пишутся: там хранятся только номера PatientId и DoctorId.
+    [JsonIgnore]
+    public Patient Patient { get; }
+
+    [JsonIgnore]
+    public Doctor Doctor { get; }
 
     [JsonIgnore]
     public bool IsActive => !IsCancelled;
+
+    // Вычисляемое свойство: во сколько закончится приём.
+    // Длительность берётся у конкретного врача (полиморфизм).
+    [JsonIgnore]
+    public TimeOnly EndTime => new TimeOnly(Hour, 0).AddMinutes(Doctor.VisitMinutes);
+
+    // Статус записи: отменена / приём прошёл / запланирована.
+    public AppointmentStatus GetStatus(IClock clock)
+    {
+        if (IsCancelled)
+        {
+            return AppointmentStatus.Cancelled;
+        }
+
+        return IsPast(clock) ? AppointmentStatus.Completed : AppointmentStatus.Planned;
+    }
+
+    // Отменить запись. Правила проверяются внутри, снаружи их не обойти.
+    public void Cancel(IClock clock)
+    {
+        CanCancel(clock);
+        IsCancelled = true;
+    }
+
+    // Правила отмены спрятаны в закрытом методе (тема 6.3).
+    private void CanCancel(IClock clock)
+    {
+        if (IsCancelled)
+        {
+            throw new ValidationException("Эта запись уже отменена.");
+        }
+
+        if (IsPast(clock))
+        {
+            throw new ValidationException("Приём уже прошёл — отменять его нельзя.");
+        }
+    }
+
+    // Время приёма уже прошло?
+    private bool IsPast(IClock clock)
+    {
+        DateOnly today = clock.Today;
+        return Date < today || (Date == today && Hour <= clock.Now.Hour);
+    }
 }
 
-// Именно это сохраняется в файл: пациенты и записи.
+// База в памяти: пациенты и записи. Врачи лежат отдельно — в справочнике DoctorCatalog.
 public sealed class ClinicData
 {
-    public List<Patient> Patients { get; set; } = new();
+    public List<Patient> Patients { get; } = new();
 
-    public List<Appointment> Appointments { get; set; } = new();
+    public List<Appointment> Appointments { get; } = new();
 }
