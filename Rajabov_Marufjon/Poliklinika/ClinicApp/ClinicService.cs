@@ -1,48 +1,45 @@
-using System.Text.Encodings.Web;
-using System.Text.Json;
-
 namespace ClinicApp;
 
+// Как упорядочить список записей на вкладке «Записи» (тема 11.1).
+public enum AppointmentSort
+{
+    ByDate,    // по дате и времени приёма
+    ByPrice,   // по цене
+    ByDoctor   // по фамилии врача
+}
 
-
-// Вся работа поликлиники: пациенты, врачи, запись на приём, сохранение в файл.
+// Вся работа поликлиники: пациенты, запись на приём, отмена, поиск.
 // Формы меняют данные только через этот класс.
-
 public sealed class ClinicService
 {
     public const int FirstHour = 9;
     public const int LastHour = 15;
 
-    private readonly string _filePath;
+    private readonly IClinicStorage _storage;
+    private readonly IClock _clock;
+    private readonly INotificationService _notifications;
     private readonly ClinicData _data;
     private int _nextPatientId;
     private int _nextAppointmentId;
 
-    public ClinicService(string filePath)
+    // Композиция (тема 10.1): сервис получает готовые части через конструктор,
+    // а не создаёт их сам. Что именно подставлено — решается в Program.cs.
+    public ClinicService(IClinicStorage storage, IClock clock, INotificationService notifications)
     {
-        _filePath = filePath;
+        _storage = storage;
+        _clock = clock;
+        _notifications = notifications;
 
-        // Демо-данные добавляем только при самом первом запуске — когда файла ещё нет.
-        // Если файл есть, а пациентов в нём нет, значит их удалил пользователь: возвращать
-        // демо-людей нельзя.
-        bool firstRun = !File.Exists(_filePath);
-
-        _data = Load(out bool fileWasBroken);
-
-        Doctors = CreateDoctors();
+        _data = _storage.Load(out string? warning);
+        StartupMessage = warning;
 
         _nextPatientId = NextId(_data.Patients.Select(item => item.Id));
         _nextAppointmentId = NextId(_data.Appointments.Select(item => item.Id));
 
-        if (fileWasBroken)
-        {
-            // Испорченный файл не затираем молча: он сохранён рядом под именем .broken.
-            StartupMessage =
-                "Файл данных был повреждён. Его копия сохранена рядом как " +
-                $"«{Path.GetFileName(_filePath)}.broken», база заполнена демонстрационными данными.";
-        }
-
-        if (firstRun || fileWasBroken)
+        // Демо-данные — только при самом первом запуске или когда файл потерян.
+        // Если файл есть, а пациентов в нём нет, значит их удалил пользователь:
+        // возвращать демо-людей нельзя.
+        if (!_storage.Exists || (warning != null && _data.Patients.Count == 0))
         {
             AddDefaultData();
         }
@@ -51,8 +48,11 @@ public sealed class ClinicService
     // Сообщение для пользователя после запуска (например, файл данных был испорчен).
     public string? StartupMessage { get; }
 
-    // Врачи всегда одни и те же: они заданы в коде, а не в файле.
-    public List<Doctor> Doctors { get; }
+    // Справочник врачей всегда один и тот же.
+    public DoctorList Doctors => DoctorCatalog.All;
+
+    // Часы программы: формы берут «сегодня» и «сейчас» отсюда.
+    public IClock Clock => _clock;
 
     // Снаружи списки можно только читать (инкапсуляция).
     public IReadOnlyList<Patient> Patients => _data.Patients;
@@ -61,7 +61,7 @@ public sealed class ClinicService
 
     public Patient? FindPatient(int id) => _data.Patients.FirstOrDefault(item => item.Id == id);
 
-    public Doctor? FindDoctor(int id) => Doctors.FirstOrDefault(item => item.Id == id);
+    public Doctor? FindDoctor(int id) => Doctors.Find(id);
 
     public IEnumerable<Patient> SearchPatients(string query)
     {
@@ -82,6 +82,41 @@ public sealed class ClinicService
             (digits.Length >= 3 && patient.Phone.Contains(digits)));
     }
 
+    // Записи с фильтрами и сортировкой (тема 11.1: LINQ + switch).
+    // doctorId = 0 — все врачи; status = null — все статусы.
+    public List<Appointment> SearchAppointments(int doctorId, AppointmentStatus? status, AppointmentSort sort)
+    {
+        IEnumerable<Appointment> query = _data.Appointments;
+
+        // Условие добавляется, только если фильтр заполнен.
+        if (doctorId != 0)
+        {
+            query = query.Where(item => item.DoctorId == doctorId);
+        }
+
+        if (status != null)
+        {
+            query = query.Where(item => item.GetStatus(_clock) == status);
+        }
+
+        // Вид сортировки выбирается в switch.
+        switch (sort)
+        {
+            case AppointmentSort.ByPrice:
+                return query.OrderBy(item => item.Price).ThenBy(item => item.Date).ToList();
+
+            case AppointmentSort.ByDoctor:
+                return query
+                    .OrderBy(item => item.Doctor.FullName)
+                    .ThenBy(item => item.Date)
+                    .ThenBy(item => item.Hour)
+                    .ToList();
+
+            default:
+                return query.OrderBy(item => item.Date).ThenBy(item => item.Hour).ToList();
+        }
+    }
+
     public Patient AddPatient(string fullName, string phone, DateOnly birthDate)
     {
         // Свойства Patient сами проверят ФИО, телефон и дату.
@@ -92,7 +127,7 @@ public sealed class ClinicService
             BirthDate = birthDate
         };
 
-        CheckPhoneIsFree(patient.Phone, 0);
+        EnsurePhoneIsFree(patient.Phone, 0);
 
         patient.Id = _nextPatientId++;
         _data.Patients.Add(patient);
@@ -102,8 +137,8 @@ public sealed class ClinicService
 
     public void UpdatePatient(int patientId, string fullName, string phone, DateOnly birthDate)
     {
-        Patient patient = FindPatient(patientId) ?? throw new ArgumentException("Пациент не найден.");
-        CheckPhoneIsFree(phone, patientId);
+        Patient patient = FindPatient(patientId) ?? throw new NotFoundException("Пациент не найден.");
+        EnsurePhoneIsFree(phone, patientId);
 
         patient.FullName = fullName;
         patient.Phone = phone;
@@ -113,14 +148,14 @@ public sealed class ClinicService
 
     public void RemovePatient(int patientId)
     {
-        Patient patient = FindPatient(patientId) ?? throw new ArgumentException("Пациент не найден.");
+        Patient patient = FindPatient(patientId) ?? throw new NotFoundException("Пациент не найден.");
 
         // Удалять можно только пациента без записей. Даже отменённая запись — часть истории:
         // без пациента в ней остался бы прочерк вместо ФИО.
         bool hasAppointments = _data.Appointments.Any(item => item.PatientId == patientId);
         if (hasAppointments)
         {
-            throw new ArgumentException(
+            throw new ValidationException(
                 "У пациента есть записи (даже отменённые) — удалить его нельзя, история приёмов сохраняется.");
         }
 
@@ -128,160 +163,106 @@ public sealed class ClinicService
         Save();
     }
 
-    //Свободные часы врача на выбранную дату
+    // Свободные часы врача на выбранную дату.
     public List<int> GetFreeSlots(int doctorId, DateOnly date)
     {
-        if (FindDoctor(doctorId) == null)
-        {
-            throw new ArgumentException("Врач не найден.");
-        }
-
-        List<int> freeSlots = new List<int>();
-
-        for (int hour = FirstHour; hour <= LastHour; hour++)
-        {
-            // Прошедшие часы (и вся прошедшая дата) не предлагаются.
-            if (IsPast(date, hour))
-            {
-                continue;
-            }
-
-            bool busy = _data.Appointments.Any(item =>
-                item.IsActive && item.DoctorId == doctorId && item.Date == date && item.Hour == hour);
-
-            if (!busy)
-            {
-                freeSlots.Add(hour);
-            }
-        }
-
-        return freeSlots;
+        Doctor doctor = FindDoctor(doctorId) ?? throw new NotFoundException("Врач не найден.");
+        return Doctors.FreeHours(doctor, date, _data.Appointments, _clock);
     }
 
+    // Записать пациента на приём. При ошибке выбрасывается исключение одного из видов ClinicException.
     public Appointment Book(int patientId, int doctorId, DateOnly date, int hour)
     {
-        if (FindPatient(patientId) == null)
-        {
-            throw new ArgumentException("Пациент не найден.");
-        }
+        Patient patient = FindPatient(patientId) ?? throw new NotFoundException("Пациент не найден.");
+        Doctor doctor = FindDoctor(doctorId) ?? throw new NotFoundException("Врач не найден.");
 
-        Doctor doctor = FindDoctor(doctorId) ?? throw new ArgumentException("Врач не найден.");
+        ValidateBooking(patient, doctor, date, hour);
 
-        if (date < DateOnly.FromDateTime(DateTime.Today))
-        {
-            throw new ArgumentException("Нельзя записаться на прошедшую дату.");
-        }
-
-        if (!GetFreeSlots(doctorId, date).Contains(hour))
-        {
-            throw new ArgumentException("Это время недоступно.");
-        }
-
-        bool patientIsBusy = _data.Appointments.Any(item =>
-            item.IsActive && item.PatientId == patientId && item.Date == date && item.Hour == hour);
-
-        if (patientIsBusy)
-        {
-            throw new ArgumentException("Пациент уже записан на это время.");
-        }
-
-        Appointment appointment = new Appointment
-        {
-            Id = _nextAppointmentId++,
-            PatientId = patientId,
-            DoctorId = doctorId,
-            Date = date,
-            Hour = hour,
+        Appointment appointment = new Appointment(
+            _nextAppointmentId++,
+            patient,
+            doctor,
+            date,
+            hour,
 
             // Полиморфизм: у каждого врача своя цена приёма.
-            Price = doctor.VisitPrice
-        };
+            doctor.VisitPrice);
 
         _data.Appointments.Add(appointment);
         Save();
+        _notifications.AppointmentBooked(appointment);
         return appointment;
     }
 
-    // Время приёма уже прошло?
-    public static bool IsPast(DateOnly date, int hour)
+    // То же самое, но без исключений (тема 12.2, приём Try-паттерна, как у int.TryParse):
+    // можно = true — запись создана, иначе причина в error.
+    public bool TryBook(int patientId, int doctorId, DateOnly date, int hour, out Appointment? appointment, out string? error)
     {
-        DateOnly today = DateOnly.FromDateTime(DateTime.Today);
-        return date < today || (date == today && hour <= DateTime.Now.Hour);
-    }
-
-    public void Cancel(int appointmentId)
-    {
-        Appointment? appointment = _data.Appointments.FirstOrDefault(item => item.Id == appointmentId);
-
-        if (appointment == null)
-        {
-            throw new ArgumentException("Запись не найдена.");
-        }
-
-        if (appointment.IsCancelled)
-        {
-            throw new ArgumentException("Эта запись уже отменена.");
-        }
-
-        if (IsPast(appointment.Date, appointment.Hour))
-        {
-            throw new ArgumentException("Приём уже прошёл — отменять его нельзя.");
-        }
-
-        appointment.IsCancelled = true;
-        Save();
-    }
-
-    //Сохраняет пациентов и записи в JSON-файл.
-    public void Save()
-    {
-        JsonSerializerOptions options = new JsonSerializerOptions
-        {
-            WriteIndented = true,
-
-            // Чтобы русский текст в файле был читаемым, а не \u0410\u043b...
-            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-        };
-
-        File.WriteAllText(_filePath, JsonSerializer.Serialize(_data, options));
-    }
-
-    // Читает файл при запуске. Если файла нет — пустая база.
-    // Если файл испорчен — откладываем его копию рядом (.broken) и начинаем с пустой базы.
-    private ClinicData Load(out bool fileWasBroken)
-    {
-        fileWasBroken = false;
-
-        if (!File.Exists(_filePath))
-        {
-            return new ClinicData();
-        }
-
         try
         {
-            ClinicData? data = JsonSerializer.Deserialize<ClinicData>(File.ReadAllText(_filePath));
-            return data ?? new ClinicData();
+            appointment = Book(patientId, doctorId, date, hour);
+            error = null;
+            return true;
         }
-        catch (Exception)
+        catch (ClinicException exception)
         {
-            // Файл испорчен или не подходит по формату. Чтобы не потерять его безвозвратно,
-            // переименовываем в clinic-data.json.broken — дальше пойдёт новая база.
-            fileWasBroken = true;
-
-            try
-            {
-                File.Move(_filePath, _filePath + ".broken", overwrite: true);
-            }
-            catch (Exception)
-            {
-                // Не смогли переименовать — просто продолжаем с пустой базы.
-            }
-
-            return new ClinicData();
+            appointment = null;
+            error = exception.Message;
+            return false;
         }
     }
 
-    private void CheckPhoneIsFree(string phone, int ignorePatientId)
+    // Все правила записи собраны в одном закрытом методе (тема 4.2: декомпозиция проверки).
+    private void ValidateBooking(Patient patient, Doctor doctor, DateOnly date, int hour)
+    {
+        if (date < _clock.Today)
+        {
+            throw new ValidationException("Нельзя записаться на прошедшую дату.");
+        }
+
+        if (hour < FirstHour || hour > LastHour)
+        {
+            throw new ValidationException($"Приём возможен с {FirstHour} до {LastHour} часов.");
+        }
+
+        if (date == _clock.Today && hour <= _clock.Now.Hour)
+        {
+            throw new ValidationException("Это время уже прошло.");
+        }
+
+        bool doctorIsBusy = _data.Appointments.Any(item =>
+            item.IsActive && item.DoctorId == doctor.Id && item.Date == date && item.Hour == hour);
+
+        if (doctorIsBusy)
+        {
+            throw new SlotBusyException("Это время у врача уже занято.");
+        }
+
+        bool patientIsBusy = _data.Appointments.Any(item =>
+            item.IsActive && item.PatientId == patient.Id && item.Date == date && item.Hour == hour);
+
+        if (patientIsBusy)
+        {
+            throw new SlotBusyException("Пациент уже записан на это время.");
+        }
+    }
+
+    // Отменить запись. Правила отмены проверяет сама запись (Appointment.Cancel).
+    public void Cancel(int appointmentId)
+    {
+        Appointment appointment = _data.Appointments.FirstOrDefault(item => item.Id == appointmentId)
+            ?? throw new NotFoundException("Запись не найдена.");
+
+        appointment.Cancel(_clock);
+        Save();
+        _notifications.AppointmentCancelled(appointment);
+    }
+
+    // Сохраняет пациентов и записи в хранилище.
+    public void Save() => _storage.Save(_data);
+
+    // Телефон должен быть свободен: иначе в базе появятся два пациента с одним номером.
+    private void EnsurePhoneIsFree(string phone, int ignorePatientId)
     {
         string digits = Patient.NormalizePhone(phone);
         bool exists = _data.Patients.Any(patient =>
@@ -289,24 +270,8 @@ public sealed class ClinicService
 
         if (exists)
         {
-            throw new ArgumentException("Пациент с таким телефоном уже зарегистрирован.");
+            throw new DuplicatePhoneException("Пациент с таким телефоном уже зарегистрирован.");
         }
-    }
-
-    //Восемь врачей. Наследование: все они — Doctor, но разных специальностей.
-    private static List<Doctor> CreateDoctors()
-    {
-        return new List<Doctor>
-        {
-            new Therapist { Id = 1, FullName = "Иванов Иван Иванович", Cabinet = 101 },
-            new Surgeon { Id = 2, FullName = "Петров Пётр Петрович", Cabinet = 102 },
-            new Cardiologist { Id = 3, FullName = "Сидоров Сидор Сидорович", Cabinet = 103 },
-            new Pediatrician { Id = 4, FullName = "Кузнецова Анна Сергеевна", Cabinet = 104 },
-            new Neurologist { Id = 5, FullName = "Морозова Ольга Викторовна", Cabinet = 105 },
-            new Oculist { Id = 6, FullName = "Волков Андрей Николаевич", Cabinet = 106 },
-            new LorDoctor { Id = 7, FullName = "Соколова Ирина Дмитриевна", Cabinet = 107 },
-            new Dentist { Id = 8, FullName = "Зайцев Максим Олегович", Cabinet = 108 }
-        };
     }
 
     // Пример данных для самого первого запуска.
@@ -323,12 +288,12 @@ public sealed class ClinicService
         AddPatient("Григорьев Илья Романович", "9001000005", new DateOnly(2010, 8, 8));
         AddPatient("Тихонова Анна Павловна", "9001000006", new DateOnly(1969, 1, 25));
 
-        DateOnly tomorrow = DateOnly.FromDateTime(DateTime.Today.AddDays(1));
+        DateOnly tomorrow = _clock.Today.AddDays(1);
         Book(_data.Patients[0].Id, Doctors[0].Id, tomorrow, 9);
         Book(_data.Patients[1].Id, Doctors[2].Id, tomorrow, 10);
     }
 
-    //Следующий свободный номер: самый большой найденный + 1.
+    // Следующий свободный номер: самый большой найденный + 1 (цикл foreach).
     private static int NextId(IEnumerable<int> ids)
     {
         int maxId = 0;
