@@ -1,0 +1,28 @@
+C:\Users\User\Downloads\PostalDesk-Console-GitHub\bin\Debug\net9.0\PostalDesk.Console.exe
+C:\Users\User\Downloads\PostalDesk-Console-GitHub\bin\Debug\net9.0\PostalDesk.Console.deps.json
+C:\Users\User\Downloads\PostalDesk-Console-GitHub\bin\Debug\net9.0\PostalDesk.Console.runtimeconfig.json
+C:\Users\User\Downloads\PostalDesk-Console-GitHub\bin\Debug\net9.0\PostalDesk.Console.dll
+C:\Users\User\Downloads\PostalDesk-Console-GitHub\bin\Debug\net9.0\PostalDesk.Console.pdb
+C:\Users\User\Downloads\PostalDesk-Console-GitHub\obj\Debug\net9.0\PostalDesk.Console.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\User\Downloads\PostalDesk-Console-GitHub\obj\Debug\net9.0\PostalDesk.Console.AssemblyInfoInputs.cache
+C:\Users\User\Downloads\PostalDesk-Console-GitHub\obj\Debug\net9.0\PostalDesk.Console.AssemblyInfo.cs
+C:\Users\User\Downloads\PostalDesk-Console-GitHub\obj\Debug\net9.0\PostalDesk.Console.csproj.CoreCompileInputs.cache
+C:\Users\User\Downloads\PostalDesk-Console-GitHub\obj\Debug\net9.0\PostalDesk.Console.dll
+C:\Users\User\Downloads\PostalDesk-Console-GitHub\obj\Debug\net9.0\refint\PostalDesk.Console.dll
+C:\Users\User\Downloads\PostalDesk-Console-GitHub\obj\Debug\net9.0\PostalDesk.Console.pdb
+C:\Users\User\Downloads\PostalDesk-Console-GitHub\obj\Debug\net9.0\PostalDesk.Console.genruntimeconfig.cache
+C:\Users\User\Downloads\PostalDesk-Console-GitHub\obj\Debug\net9.0\ref\PostalDesk.Console.dll
+C:\Users\User\Desktop\Сикли 5\PostalDesk-Console-GitHub\bin\Debug\net9.0\PostalDesk.Console.exe
+C:\Users\User\Desktop\Сикли 5\PostalDesk-Console-GitHub\bin\Debug\net9.0\PostalDesk.Console.deps.json
+C:\Users\User\Desktop\Сикли 5\PostalDesk-Console-GitHub\bin\Debug\net9.0\PostalDesk.Console.runtimeconfig.json
+C:\Users\User\Desktop\Сикли 5\PostalDesk-Console-GitHub\bin\Debug\net9.0\PostalDesk.Console.dll
+C:\Users\User\Desktop\Сикли 5\PostalDesk-Console-GitHub\bin\Debug\net9.0\PostalDesk.Console.pdb
+C:\Users\User\Desktop\Сикли 5\PostalDesk-Console-GitHub\obj\Debug\net9.0\PostalDesk.Console.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\User\Desktop\Сикли 5\PostalDesk-Console-GitHub\obj\Debug\net9.0\PostalDesk.Console.AssemblyInfoInputs.cache
+C:\Users\User\Desktop\Сикли 5\PostalDesk-Console-GitHub\obj\Debug\net9.0\PostalDesk.Console.AssemblyInfo.cs
+C:\Users\User\Desktop\Сикли 5\PostalDesk-Console-GitHub\obj\Debug\net9.0\PostalDesk.Console.csproj.CoreCompileInputs.cache
+C:\Users\User\Desktop\Сикли 5\PostalDesk-Console-GitHub\obj\Debug\net9.0\PostalDesk.Console.dll
+C:\Users\User\Desktop\Сикли 5\PostalDesk-Console-GitHub\obj\Debug\net9.0\refint\PostalDesk.Console.dll
+C:\Users\User\Desktop\Сикли 5\PostalDesk-Console-GitHub\obj\Debug\net9.0\PostalDesk.Console.pdb
+C:\Users\User\Desktop\Сикли 5\PostalDesk-Console-GitHub\obj\Debug\net9.0\PostalDesk.Console.genruntimeconfig.cache
+C:\Users\User\Desktop\Сикли 5\PostalDesk-Console-GitHub\obj\Debug\net9.0\ref\PostalDesk.Console.dll
